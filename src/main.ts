@@ -1,5 +1,6 @@
+/// <reference types="vite/client" />
 import "./style.css";
-import { createGameApp, type GameDebugHandle } from "./game/GameApp";
+import { GameApp, type GameDebugHandle } from "./game/GameApp";
 
 declare global {
   interface Window {
@@ -7,16 +8,6 @@ declare global {
   }
 }
 
-const canvas = document.getElementById("game-canvas") as HTMLCanvasElement | null;
-const statusEl = document.getElementById("hud-status");
-
-if (!canvas) {
-  throw new Error("Missing #game-canvas element");
-}
-
-const app = createGameApp(canvas);
+const app = new GameApp(document.querySelector("canvas")!);
 window.__GAME_DEBUG__ = app.getDebugHandle();
-
-void app.init((message) => {
-  if (statusEl) statusEl.textContent = message;
-});
+void app.init();

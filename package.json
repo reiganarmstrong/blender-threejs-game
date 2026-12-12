@@ -8,13 +8,16 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "assets:build": "blender --background --factory-startup --python blender/scripts/build_starter_asset.py",
-    "assets:preview": "blender --background --factory-startup --python blender/scripts/render_preview.py -- public/assets/models/starter_beacon.glb artifacts/blender/starter_beacon",
+    "assets:build": "blender --background --factory-startup --python-exit-code 1 --python blender/scripts/build_cast.py",
+    "assets:preview": "blender --background --factory-startup --python blender/scripts/render_preview.py -- public/assets/models/cast.glb artifacts/blender/cast",
     "capture": "node scripts/capture.mjs",
     "test": "playwright test",
     "verify": "pnpm run typecheck && pnpm run assets:build && pnpm run assets:preview && pnpm run capture && pnpm run test"
   },
   "dependencies": {
+    "@fontsource/cinzel-decorative": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
     "three": "^0.174.0"
   },
   "devDependencies": {

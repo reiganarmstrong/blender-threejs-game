@@ -2,17 +2,132 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Blender + Three.js Game</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#04172b" />
+    <title>The Friendship Stick</title>
   </head>
   <body>
-    <div id="app">
-      <canvas id="game-canvas"></canvas>
-      <div id="hud">
-        <div class="hud-title">Blender + Three.js Game</div>
-        <div id="hud-status" class="hud-status">Loading scene...</div>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="sound" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+        </symbol>
+        <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m-6 0 6-6" /></symbol>
+        <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></symbol>
+        <symbol id="keys" viewBox="0 0 24 24">
+          <rect x="1" y="5" width="22" height="14" rx="2" />
+          <path
+            d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15.4h8"
+          />
+        </symbol>
+        <symbol id="paw" viewBox="0 0 32 32">
+          <g fill="currentColor" stroke="none">
+            <ellipse cx="11.5" cy="7.8" rx="3.3" ry="4.8" transform="rotate(-12 11 8)" />
+            <ellipse cx="20.5" cy="7.8" rx="3.3" ry="4.8" transform="rotate(12 20 8)" />
+            <ellipse cx="4.8" cy="14.6" rx="3" ry="4" transform="rotate(-24 5 14)" />
+            <ellipse cx="27.2" cy="14.6" rx="3" ry="4" transform="rotate(24 27 14)" />
+            <path d="M7 21Q16 6 25 21C29 27 25 30 20 28Q16 26 12 28C7 30 3 27 7 21" />
+          </g>
+        </symbol>
+        <symbol id="sprig" viewBox="0 0 100 24">
+          <path d="M0 12Q26 6 51 14T99 9" stroke-width="1" />
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M58 16Q47 3 35 5Q40 14 58 16M72 17Q61 23 48 21Q55 16 72 17M80 16Q79 6 94 2Q91 12 80 16M32 10Q21 18 14 15Q20 10 32 10M65 9L68 2L70 9L68 13Z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="The Friendship Stick game"></canvas>
+      <div id="hud" hidden>
+        <div id="vitals">
+          <div id="hearts"></div>
+          <div id="zone"></div>
+        </div>
+        <div id="skills"></div>
+        <div id="boss" hidden>
+          The Unhaired
+          <div><i></i></div>
+        </div>
+        <div id="dialogue" hidden><strong></strong><span></span></div>
+        <div id="touch">
+          <div><button data-key="ArrowLeft">‹</button><button data-key="ArrowRight">›</button></div>
+          <div><button data-key="KeyJ">J</button><button data-key="Space">↑</button></div>
+        </div>
       </div>
-    </div>
+      <section id="menu">
+        <div id="panel">
+          <h1><span class="the">The</span>Friendship<span class="stick">Stick</span></h1>
+          <div class="flourish">
+            <svg><use href="#sprig" /></svg><svg><use href="#paw" /></svg><svg><use href="#sprig" /></svg>
+          </div>
+          <p id="summary" hidden></p>
+          <button id="start" disabled><span>Loading…</span></button>
+          <button id="leave-test" hidden>Return to journey</button>
+          <button id="new" hidden>New journey</button>
+          <button id="controls">
+            <svg><use href="#keys" /></svg>Controls
+          </button>
+        </div>
+      </section>
+      <div id="tools">
+        <button
+          id="testing"
+          hidden
+          aria-label="Test checkpoints"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="T"
+          title="Test checkpoints (T)"
+        >
+          <svg viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 4 15-1v10c-6 5-10-4-15 1" /></svg>
+          <span>Test</span><kbd>T</kbd>
+        </button>
+        <button id="pause" aria-label="Pause" title="Pause (Esc)" hidden>
+          <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3" /></svg>
+        </button>
+        <button id="audio" aria-label="Mute" title="Mute (M)">
+          <svg><use href="#sound" /></svg>
+        </button>
+        <button id="full" aria-label="Fullscreen" title="Fullscreen (F)">
+          <svg><use href="#expand" /></svg>
+        </button>
+      </div>
+      <dialog id="checkpoints" aria-labelledby="test-title">
+        <form method="dialog"><button aria-label="Close checkpoints">×</button></form>
+        <div class="eyebrow">Developer mode</div>
+        <h2 id="test-title">Test checkpoints</h2>
+        <div class="loadout" role="radiogroup" aria-label="Starting abilities">
+          <label
+            ><input type="radio" name="abilities" value="all" checked /><span>All abilities</span></label
+          >
+          <label
+            ><input type="radio" name="abilities" value="earned" /><span>Checkpoint abilities</span></label
+          >
+        </div>
+        <p>Choose a shrine or press <strong>1–6</strong> to start a fresh test.</p>
+        <div id="shrines"></div>
+        <footer>
+          <span>Tests never change your save.</span>
+          <button id="return" hidden>Return to journey</button>
+        </footer>
+      </dialog>
+      <dialog id="help">
+        <form method="dialog"><button aria-label="Close controls">×</button></form>
+        <h2>Controls</h2>
+        <div class="bindings">
+          <span>Move</span><b>A D / ← →</b><em>Left stick</em> <span>Jump / Pup Boost</span
+          ><b>Space / W / ↑</b><em>A</em> <span>Stick combo</span><b>J / Z</b><em>X</em>
+          <span>Shadow Pounce</span><b>Shift</b><em>B</em> <span>Spirit Cleave</span><b>K / X</b><em>RB</em>
+          <span>Howl of the Branch</span><b>L / C</b><em>LB</em> <span>Pause</span><b>Esc</b><em>Start</em>
+        </div>
+        <p>
+          Hold jump to leap higher. Tap attack three times for a finisher. Spring off pink caps. Touch the
+          gold flame, then press jump to launch. Shrines save progress and awaken new abilities.
+        </p>
+      </dialog>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

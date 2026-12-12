@@ -10,14 +10,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
-const PORT = 5173;
+const PORT = Number(process.env.CAPTURE_PORT ?? 5174);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const OUT_DIR = path.resolve("artifacts/screenshots");
 
 const VIEWS = [
-  { name: "hero", position: [4.5, 3.2, 5.2], target: [0, 1.2, 0] },
-  { name: "closeup", position: [2.0, 2.2, 2.4], target: [0, 1.6, 0] },
-  { name: "top", position: [0.1, 7.5, 0.8], target: [0, 0.8, 0] },
+  { name: "hero" },
+  { name: "closeup", position: [1.9, 1.87, 4.95], target: [-0.25, 1.28, 0] },
+  { name: "top", position: [0.1, 7.5, 2.4], target: [-0.3, 0.8, 0] },
 ];
 
 async function waitForServer(url, timeoutMs = 20_000) {
@@ -52,12 +52,7 @@ async function main() {
 
     const browser = await chromium.launch({
       headless: true,
-      args: [
-        "--use-gl=angle",
-        "--use-angle=swiftshader",
-        "--enable-webgl",
-        "--ignore-gpu-blocklist",
-      ],
+      args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
     });
 
     try {
@@ -76,6 +71,9 @@ async function main() {
         timeout: 15_000,
       });
 
+      await page.evaluate(() => window.__GAME_DEBUG__?.setTime(0.48));
+      await page.screenshot({ path: path.join(OUT_DIR, "title.png") });
+      await page.locator("#start").click();
       // Freeze animation time for deterministic captures
       await page.evaluate(() => window.__GAME_DEBUG__?.setTime(1.25));
 
@@ -83,7 +81,12 @@ async function main() {
       console.log("Scene stats:", JSON.stringify(stats));
 
       for (const view of VIEWS) {
-        await page.evaluate((pose) => window.__GAME_DEBUG__?.setCamera(pose), view);
+        if (view.position) {
+          await page
+            .locator("#hud, #tools")
+            .evaluateAll((nodes) => nodes.forEach((n) => (n.hidden = true)));
+          await page.evaluate((pose) => window.__GAME_DEBUG__?.setCamera(pose), view);
+        }
         await page.waitForTimeout(100);
         const outPath = path.join(OUT_DIR, `${view.name}.png`);
         await page.screenshot({ path: outPath });
