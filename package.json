@@ -1,0 +1,27 @@
+{
+  "name": "blender-threejs-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "assets:build": "blender --background --factory-startup --python blender/scripts/build_starter_asset.py",
+    "assets:preview": "blender --background --factory-startup --python blender/scripts/render_preview.py -- public/assets/models/starter_beacon.glb artifacts/blender/starter_beacon",
+    "capture": "node scripts/capture.mjs",
+    "test": "playwright test",
+    "verify": "pnpm run typecheck && pnpm run assets:build && pnpm run assets:preview && pnpm run capture && pnpm run test"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.13.10",
+    "@types/three": "^0.174.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}
