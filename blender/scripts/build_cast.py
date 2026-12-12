@@ -166,8 +166,10 @@ def face(p, man=False):
     for s in [-1, 1]:
         ball(p, c, (s * 0.325, -0.052, 0), (0.055, 0.086, 0.052))
         if man:
-            ball(p, "FFEFCD", (s * 0.137, -0.019, 0.277), (0.084, 0.046, 0.025))
-            eye(p, s * 0.123, -0.02, 0.29, 0.04)
+            # Eyes, brows and mouth on their own pivots so the face can emote.
+            look = pivot(p.name + "Eye" + str(s), (s * 0.13, -0.02, 0.28), p)
+            ball(look, "FFEFCD", (s * 0.007, 0.001, -0.003), (0.084, 0.046, 0.025))
+            eye(look, -s * 0.007, 0, 0.01, 0.04)
         else:
             lash = pivot("Lash" + str(s), (s * 0.134, -0.029, 0.278), p)
             lash.rotation_euler.z = s * 0.36
@@ -195,15 +197,20 @@ def face(p, man=False):
                     8,
                 )
             ball(p, gold, (s * 0.324, -0.124, 0.071), (0.022,) * 3)
-        a = (0.02 if p.name == "Crownless" else 0.071) if man else 0.097
+        a = 0.071 if man else 0.097
+        o = (s * 0.14, 0.09, 0.26) if man else (0, 0, 0)
+        brow = pivot(p.name + "Brow" + str(s), o, p) if man else p
         curl(
-            p,
+            brow,
             hair,
             [
-                (s * 0.058, a, 0.304),
-                (s * 0.127, 0.099, 0.277),
-                (s * 0.186, 0.095, 0.239),
-                (s * 0.225, 0.076, 0.213),
+                tuple(v - w for v, w in zip(q, o))
+                for q in [
+                    (s * 0.058, a, 0.304),
+                    (s * 0.127, 0.099, 0.277),
+                    (s * 0.186, 0.095, 0.239),
+                    (s * 0.225, 0.076, 0.213),
+                ]
             ],
             [
                 0.016 if man else 0.006,
@@ -218,10 +225,15 @@ def face(p, man=False):
         (0, -0.096, 0.3),
         (0.059 if man else 0.032, 0.053 if man else 0.024, 0.05 if man else 0.028),
     )
+    o = (0, -0.186, 0.285) if man else (0, 0, 0)
+    mouth = pivot(p.name + "Mouth", o, p) if man else p
     curl(
-        p,
+        mouth,
         "652632",
-        [(-0.064, -0.177, 0.286), (0, -0.195, 0.284), (0.064, -0.174, 0.285)],
+        [
+            tuple(v - w for v, w in zip(q, o))
+            for q in [(-0.064, -0.177, 0.286), (0, -0.195, 0.284), (0.064, -0.174, 0.285)]
+        ],
         [0.003, 0.009, 0.003],
     )
 

@@ -9,20 +9,26 @@ test("the whole course and both boss phases are beatable with normal inputs", ()
   const visited = new Set<Ledge>();
   const launches = new Set();
   const phases = new Set<string>();
-  let jump: { from: Ledge; target: Ledge; start: number } | undefined;
+  let jump: { from: Ledge; target: Ledge; start: number; knocked?: boolean } | undefined;
   // React to the same positions a player can see. No teleports or grants.
-  for (let frame = 0; frame < 120 * 360 && !game.won; frame++) {
+  for (let frame = 0; frame < 120 * 480 && !game.won; frame++) {
     let dir = 1;
     if (game.ground) visited.add(game.ground);
     if (game.fighting) {
       const boss = game.boss;
       phases.add(boss.action);
       const dx = boss.x - game.x;
-      dir = Math.abs(dx) > 1.85 || game.face !== Math.sign(dx) ? Math.sign(dx) : 0;
+      // Shatter whatever shard comes into reach; strike the head only once exposed.
+      const near = boss.shards.find(
+        (p) => p.grow > 0.6 && Math.abs(p.x - game.x) < 2.3 && Math.abs(p.y - game.y - 1) < 1.5,
+      );
+      if (boss.exposed > 0) dir = Math.abs(dx) > 1.85 || game.face !== Math.sign(dx) ? Math.sign(dx) : 0;
+      else if (near) dir = Math.sign(near.x - game.x) !== game.face ? Math.sign(near.x - game.x) : 0;
+      else dir = Math.abs(Math.abs(dx) - 3.4) < 0.4 ? 0 : Math.sign(dx) * Math.sign(Math.abs(dx) - 3.4);
       if (game.special <= 0) {
         if (game.cleaveCD <= 0 && Math.abs(dx) < 6) game.press("cleave");
         else if (game.howlCD <= 0 && Math.abs(dx) < 6) game.press("howl");
-        else if (Math.abs(dx) < 3) game.press("attack");
+        else if (near || (boss.exposed > 0 && Math.abs(dx) < 3)) game.press("attack");
       }
       if ((boss.action === "rush" || boss.action === "drop") && game.ground) game.press("jump");
     } else if (game.safe.platform.shaft && game.x > game.safe.platform.end - 4.12) {
@@ -39,7 +45,13 @@ test("the whole course and both boss phases are beatable with normal inputs", ()
     } else if (jump) {
       const { from, target, start } = jump;
       const goal = target.thorns ? target.x + 1.2 : target.x + (target.end - target.x) * 0.5;
+      if (game.stagger > 0) jump.knocked = true;
       if (game.ground) {
+        // A knockback may legitimately carry the girl elsewhere; re-plan from there.
+        if (game.ground !== target && jump.knocked) {
+          jump = undefined;
+          continue;
+        }
         if (game.ground !== target)
           throw Error(
             "miss " +
@@ -124,7 +136,7 @@ test("the whole course and both boss phases are beatable with normal inputs", ()
   expect(visited.size).toEqual(course.length);
   expect(game.save).toBe(shrines.length - 1);
   expect(game.foes.every((f) => f.hp <= 0)).toBe(true);
-  expect(phases).toEqual(new Set(["hover", "rest", "aim", "rush", "rise", "drop"]));
+  expect(phases).toEqual(new Set(["hover", "rest", "aim", "rush", "rise", "drop", "daze"]));
   expect(game.won).toBe(true);
 });
 
@@ -646,5 +658,84 @@ test("a sentinel commits to the slam, sends two ground crests and leaves settlin
     for (let i = 0; i < 510; i++) game.step(dt, 0, true);
     expect(game.disturbed).toHaveLength(0);
     expect(game.shots).toHaveLength(0);
+  }
+});
+
+function bossFight() {
+  const game = new Simulation(shrines.length - 1, true);
+  for (let i = 0; i < 1200 && !game.fighting; i++) game.step(dt, 1, false);
+  expect(game.fighting).toBe(true);
+  // Let the ring finish growing in before testing contact.
+  for (let i = 0; i < 120; i++) game.step(dt, 0, false);
+  return game;
+}
+
+test("touching an orbiting shard hurts, spends that shard and throws the girl back", () => {
+  const game = bossFight();
+  const boss = game.boss;
+  const count = boss.shards.length;
+  boss.action = "rest";
+  boss.timer = 10;
+  const shard = boss.shards.reduce((a, b) => (b.y < a.y ? b : a));
+  game.ground = null;
+  game.x = shard.x + 0.3;
+  game.y = shard.y - 0.9;
+  game.immune = 0;
+  const hp = game.hp;
+  game.step(dt, 0, false);
+  expect(game.hp).toBe(hp - 1);
+  expect(boss.shards.length).toBe(count - 1);
+  expect(game.vx).toBeGreaterThan(5);
+  expect(game.stagger).toBeGreaterThan(0);
+});
+
+test("strikes shatter shards; the head is shielded until the ring is gone, then he reels", () => {
+  const game = bossFight();
+  const boss = game.boss;
+  boss.action = "rest";
+  boss.timer = 100;
+  // Shielded: a strike to the head does nothing while shards remain.
+  game.x = boss.x - 1.2;
+  game.y = boss.y - 1;
+  game.face = 1;
+  const full = boss.hp;
+  game.immune = 100;
+  game.press("attack");
+  for (let i = 0; i < 40; i++) game.step(dt, 0, false);
+  expect(boss.hp).toBe(full);
+  // Strike each remaining shard where it orbits.
+  for (let n = 0; n < 40 && boss.shards.length; n++) {
+    const p = boss.shards[0];
+    game.x = p.x - 0.8;
+    game.y = p.y - 1;
+    game.face = 1;
+    game.swing = 0;
+    game.press("attack");
+    for (let i = 0; i < 30; i++) game.step(dt, 0, false);
+  }
+  expect(boss.shards.length).toBe(0);
+  for (let i = 0; i < 60; i++) game.step(dt, 0, false);
+  expect(boss.exposed).toBeGreaterThan(0);
+  expect(boss.action).toBe("daze");
+  game.x = boss.x - 1.2;
+  game.y = boss.y - 1;
+  game.face = 1;
+  game.swing = 0;
+  game.press("attack");
+  for (let i = 0; i < 30; i++) game.step(dt, 0, false);
+  expect(boss.hp).toBeLessThan(full);
+  expect(boss.hurt).toBeGreaterThan(0);
+});
+
+test("enemy contact knocks the girl away from the enemy", () => {
+  const game = new Simulation(0, true);
+  const foe = game.foes.find((f) => f.kind === 0)!;
+  for (const side of [-1, 1]) {
+    game.immune = 0;
+    game.x = foe.x + side * 0.4;
+    game.y = foe.y - 0.84;
+    game.vx = game.vy = 0;
+    game.step(dt, 0, false);
+    expect(Math.sign(game.vx)).toBe(side);
   }
 });

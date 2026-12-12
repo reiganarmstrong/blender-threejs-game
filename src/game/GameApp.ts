@@ -81,6 +81,8 @@ export class GameApp {
   private pressed = new Set<string>();
   private pad = new Set<string>();
   private center = new T.Vector2(3, 2.55);
+  private hitstop = 0;
+  private shake = 0;
   private rim = new T.DirectionalLight(0x72fff4, 3.4);
   private uiKey = "";
   private stored = checkpoint();
@@ -186,6 +188,11 @@ export class GameApp {
     s.emit = (type, x, y) => {
       this.cast.burst(type, x, y);
       audio.effect(type);
+      if (type === "hurt") {
+        // A short freeze and a kick of the camera give each hit some weight.
+        this.hitstop = 0.075;
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) this.shake = 0.34;
+      }
       if (type === "save") {
         this.save(s.save);
         this.updateTestLabel();
@@ -403,7 +410,8 @@ export class GameApp {
     } else if (this.mode === "playing") {
       const down = (...names: string[]) => names.some((name) => this.pressed.has(name));
       const dir = +down("KeyD", "ArrowRight") - +down("KeyA", "ArrowLeft");
-      this.accumulator += dt;
+      if (this.hitstop > 0) this.hitstop -= dt;
+      else this.accumulator += dt;
       while (this.accumulator >= step) {
         this.state.step(step, dir, down("Space", "KeyW", "ArrowUp"));
         this.accumulator -= step;
@@ -450,8 +458,12 @@ export class GameApp {
     const offset = this.center.distanceTo(new T.Vector2(x, y));
     this.center.lerp(new T.Vector2(x, y), snap || offset > 13 ? 1 : 1 - Math.exp(-dt * 8.8));
     const z = snap ? distance : T.MathUtils.lerp(this.cam.position.z, distance, 1 - Math.exp(-dt * 5));
-    this.cam.position.set(this.center.x, this.center.y + z * 0.096, z);
-    this.cam.lookAt(this.center.x, this.center.y, 0);
+    this.shake = Math.max(0, this.shake - dt);
+    const jolt = this.shake * this.shake * 2.2;
+    const sx = jolt * Math.sin(t * 71),
+      sy = jolt * Math.sin(t * 59 + 1.3);
+    this.cam.position.set(this.center.x + sx, this.center.y + z * 0.096 + sy, z);
+    this.cam.lookAt(this.center.x + sx * 0.6, this.center.y + sy * 0.6, 0);
     if (s.boss.hp <= bossHP / 2) this.rim.color.setHex(0xff2266);
     else this.rim.color.copy(colorsAt(this.center.x)[8]);
     this.world.draw(s, this.center.x, this.center.y, this.cam.aspect, t, z);

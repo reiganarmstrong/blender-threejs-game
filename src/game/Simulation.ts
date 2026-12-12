@@ -92,14 +92,43 @@ export const waveTime = 0.34;
 export const waveFade = 0.14;
 export const centerTime = 0.105;
 export const bossHP = 94;
+// The diamonds circling the boss are both his shield and his ammunition.
+export const ringRadius = 1.75;
+export const windTime = 0.5;
+export interface Shard extends Point {
+  slot: number;
+  state: "orbit" | "wind" | "fly";
+  vx: number;
+  vy: number;
+  t: number;
+  grow: number;
+  dead?: boolean;
+}
+const ring = (count: number): Shard[] =>
+  Array.from({ length: count }, (_, i) => ({
+    slot: (i / count) * Math.PI * 2,
+    state: "orbit",
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    t: 0,
+    grow: 0,
+  }));
 const freshBoss = () => ({
+  shards: ring(8),
+  exposed: 0,
+  hurt: 0,
+  wince: 0,
+  grin: 0,
+  warned: false,
   x: end - 4,
   y: 3,
   hp: bossHP,
   timer: 2,
   cycle: 0,
   flash: 0,
-  action: "hover" as "hover" | "aim" | "rush" | "rise" | "drop" | "rest",
+  action: "hover" as "hover" | "aim" | "rush" | "rise" | "drop" | "rest" | "daze",
   target: end - 4,
 });
 function enemies(checkpoint: number): Enemy[] {
@@ -299,9 +328,28 @@ export class Simulation {
     this.airDash = true;
     this.double = this.abilityLevel >= 1;
   }
-  private damage(fall = false) {
+  stagger = 0;
+  private knockedAt = -10;
+  private damage(fall = false, from?: number, power = 1) {
     if (this.won || (!fall && this.immune > 0)) return;
+    // A fall caused by a knockback just returns the player to safety.
+    if (fall && this.time - this.knockedAt < 1.3 && this.hp > 0) {
+      this.place(this.refuge.platform, this.refuge.x);
+      this.immune = Math.max(this.immune, 0.8);
+      return;
+    }
     this.emit("hurt", this.x, this.y + 1);
+    if (!fall) {
+      // Every hit has weight: the girl is thrown away from its source.
+      const away = sign(this.x - (from ?? this.x - this.face)) || -this.face;
+      this.vx = away * 8.6 * power;
+      this.vy = Math.max(this.vy, 6.4 * power);
+      this.ground = null;
+      this.coyote = this.dash = this.kick = this.flight = this.buffer = 0;
+      this.caught = null;
+      this.stagger = 0.3 + 0.08 * power;
+      this.knockedAt = this.time;
+    }
     if (this.ward) this.ward = false;
     else this.hp--;
     this.immune = 1.4;
@@ -423,11 +471,30 @@ export class Simulation {
       }
     }
     const b = this.boss;
-    if (this.fighting && hits(b, 1.12)) {
+    if (!this.fighting) return;
+    // Any attack can shatter the shards it reaches, orbiting or in flight.
+    for (const p of b.shards) {
+      if (p.grow < 0.6 || !hits(p, 0.34)) continue;
+      p.dead = true;
+      b.wince = 0.4;
+      this.emit("break", p.x, p.y);
+    }
+    b.shards = b.shards.filter((p) => !p.dead);
+    if (hits(b, 1.12)) {
+      if (b.exposed <= 0 && b.shards.length > 0) {
+        // While any shard circles him, blows glance off.
+        b.grin = 0.5;
+        this.emit("block", b.x - this.face * 0.9, b.y);
+        if (!bite && (this.title !== "Shard crown" || this.messageTime <= 0))
+          this.say("Shard crown", "Break or dodge every shard, then strike him.", 3);
+        return;
+      }
       const wasFast = b.hp <= bossHP / 2;
       b.hp = Math.max(0, b.hp - damage);
+      b.hurt = 0.75;
       if (!wasFast && b.hp <= bossHP / 2) {
         b.cycle = 2;
+        this.regrow(b, true);
         this.say("Dome Drop", "Watch the floor. Jump the shockwave!", 3);
       }
       b.flash = 0.15;
@@ -531,6 +598,7 @@ export class Simulation {
       }
     }
     this.immune -= dt;
+    this.stagger -= dt;
     this.messageTime -= dt;
     this.chain -= dt;
     this.swing -= dt;
@@ -544,7 +612,12 @@ export class Simulation {
       this.double = this.abilityLevel >= 1;
       this.airDash = true;
     } else this.coyote -= dt;
-    if (dir && this.kick <= 0 && this.dash <= 0 && this.swing <= 0 && this.special <= 0) this.face = dir;
+    if (dir && this.kick <= 0 && this.dash <= 0 && this.swing <= 0 && this.special <= 0 && this.stagger <= 0)
+      this.face = dir;
+    if (this.stagger > 0) {
+      this.move = null;
+      this.queuedHit = 0;
+    }
     if (this.move === "dash" && this.abilityLevel >= 2 && this.dashCD <= 0 && this.airDash) {
       this.flight = 0;
       this.dash = 0.175;
@@ -564,6 +637,7 @@ export class Simulation {
     if (this.won) return;
     if (
       this.buffer > 0 &&
+      this.stagger <= 0 &&
       (!this.wall || this.ground) &&
       this.dash <= 0 &&
       (this.coyote > 0 || this.double)
@@ -584,7 +658,8 @@ export class Simulation {
     if (this.kick > 0) this.vx = this.face * 7.95;
     else {
       if (dir * this.vx < 0) this.flight = 0;
-      if (this.flight <= 0) this.vx += clamp(dir * 5.3 - this.vx, -dt * 54, dt * 54);
+      if (this.stagger > 0) this.vx *= Math.exp(-dt * 2.2);
+      else if (this.flight <= 0) this.vx += clamp(dir * 5.3 - this.vx, -dt * 54, dt * 54);
     }
     this.x += dt * (this.dash > 0 ? this.face * 21 : this.vx);
     this.climb(dt, dir);
@@ -744,7 +819,7 @@ export class Simulation {
           this.disturbed.push({ x: p.x, y: p.y - 0.31, at: this.time, direction: sign(p.vx) });
       }
       if (!p.spent && abs(this.x - p.x) < 0.51 && this.y < p.y + 0.21 && this.y + 1.78 > p.y - 0.21) {
-        this.damage();
+        this.damage(false, p.x - sign(p.vx), p.terrain ? 1.3 : 1);
         if (p.terrain) p.spent = true;
         else p.life = 0;
       }
@@ -772,7 +847,8 @@ export class Simulation {
         (f) => f !== dog.rebuffed && f.hp > 0 && f.home === this.ground && abs(f.x - this.x) < 6.6,
       );
       candidates.sort((a, b) => abs(a.x - dog.x) - abs(b.x - dog.x));
-      dog.prey = this.fighting && abs(this.boss.x - this.x) < 6.6 ? this.boss : (candidates[0] ?? null);
+      dog.prey =
+        this.fighting && this.boss.exposed > 0 && abs(this.boss.x - this.x) < 6.6 ? this.boss : (candidates[0] ?? null);
     }
     if (dog.prey && dog.prey.hp <= 0) {
       dog.prey = null;
@@ -933,14 +1009,23 @@ export class Simulation {
     if (squid) f.y += 0.32 * sin(f.phase) - 0.08 * sin(2 * f.phase);
     if (frog) f.y += 4 * u * (1 - u) * 2.33;
     if (moth) f.y += 0.16 * sin(f.phase) - 1.89 * sin(Math.PI * u) ** 2;
-    if (abs(this.x - f.x) < 0.69 && abs(this.y + 0.84 - f.y) < 1.14) this.damage();
+    if (abs(this.x - f.x) < 0.69 && abs(this.y + 0.84 - f.y) < 1.14) this.damage(false, f.x, f.kind === 2 ? 1.35 : 1);
   }
   private battle(dt: number) {
     const b = this.boss,
       fast = b.hp <= bossHP / 2;
     b.timer -= dt;
     b.flash -= dt;
-    if (b.action === "hover") {
+    b.hurt -= dt;
+    b.wince -= dt;
+    b.grin -= dt;
+    if (b.exposed > 0) {
+      // Without his shards he drifts low and dazed, open to the stick.
+      b.exposed -= dt;
+      b.action = "daze";
+      b.y += (1.42 + 0.12 * sin(this.time * 2.3) - b.y) * dt * 4;
+      if (b.exposed <= 0) this.regrow(b, fast);
+    } else if (b.action === "hover") {
       b.y = 3 + 0.46 * sin(this.time * 3);
       b.x += (b.target - b.x) * dt * 4;
       if (b.timer <= 0) {
@@ -954,11 +1039,19 @@ export class Simulation {
           b.timer = 0.82;
           b.target = b.x < arena + 9 ? end - 2 : arena + 2;
         } else {
-          const angle = Math.atan2(this.y + 0.8 - b.y, this.x - b.x);
-          for (let i = fast ? -2 : -1; i <= (fast ? 2 : 1); i++)
-            this.fire(b, 5.3 * Math.cos(angle + i * 0.29), 5.3 * sin(angle + i * 0.29));
+          // Throw the shards nearest the girl: one at a time, two when enraged.
+          const chest = { x: this.x, y: this.y + 0.9 };
+          b.shards
+            .filter((p) => p.state === "orbit" && p.grow >= 1)
+            .sort((p, q) => hypot(p.x - chest.x, p.y - chest.y) - hypot(q.x - chest.x, q.y - chest.y))
+            .slice(0, fast ? 2 : 1)
+            .forEach((p, i) => {
+              p.state = "wind";
+              p.t = -0.22 * i;
+            });
+          b.grin = 0.9;
           b.action = "rest";
-          b.timer = 1.7;
+          b.timer = fast ? 1.25 : 1.6;
         }
       }
     } else if (b.action === "aim") {
@@ -990,6 +1083,67 @@ export class Simulation {
         b.target = arena + [4, 9, 14][b.cycle % 3];
       }
     }
-    if (hypot(b.x - this.x, b.y - this.y - 0.84) < 1.48) this.damage();
+    this.shards(b, dt, fast);
+    if (b.exposed <= 0 && hypot(b.x - this.x, b.y - this.y - 0.84) < 1.48) this.damage(false, b.x, 1.45);
+  }
+  private regrow(b: Simulation["boss"], fast: boolean) {
+    b.exposed = 0;
+    b.shards = ring(fast ? 10 : 8);
+    b.action = "rest";
+    b.timer = 1.3;
+    this.emit("charge", b.x, b.y);
+  }
+  private shards(b: Simulation["boss"], dt: number, fast: boolean) {
+    const spin = this.time * (fast ? 1.5 : 1.05);
+    const chestY = this.y + 0.9;
+    for (const p of b.shards) {
+      if (p.state !== "fly") {
+        p.grow = Math.min(1, p.grow + dt * 1.5);
+        if (p.state === "wind") p.t += dt;
+        const pull = p.state === "wind" ? ease(p.t / windTime) : 0;
+        const r = ringRadius * (0.3 + 0.7 * ease(p.grow)) * (1 + 0.32 * pull);
+        const a = p.slot + spin;
+        p.x = b.x + r * Math.cos(a);
+        p.y = b.y + 0.92 * r * sin(a);
+        if (p.state === "wind" && p.t >= windTime) {
+          const dx = this.x - p.x,
+            dy = chestY - p.y,
+            d = hypot(dx, dy) || 1,
+            speed = fast ? 12.6 : 10.2;
+          p.state = "fly";
+          p.t = 0;
+          p.vx = (dx / d) * speed;
+          p.vy = (dy / d) * speed;
+          this.emit("spit", p.x, p.y);
+        }
+      } else {
+        p.t += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.t > 2.4 || p.y < 0.15 || p.x < arena - 1.5 || p.x > end + 1.5) {
+          p.dead = true;
+          if (p.y < 0.15) this.emit("break", p.x, 0.2);
+          continue;
+        }
+      }
+      // Touching a shard hurts, and spends it.
+      if (p.grow > 0.6 && hypot(p.x - this.x, p.y - chestY) < (p.state === "fly" ? 0.62 : 0.7)) {
+        p.dead = true;
+        this.emit("break", p.x, p.y);
+        this.damage(false, p.state === "fly" ? p.x - p.vx : p.x, p.state === "fly" ? 1.2 : 1);
+      }
+    }
+    b.shards = b.shards.filter((p) => !p.dead);
+    // Once the last shard is gone he finishes his move, then reels.
+    if (b.exposed <= 0 && b.shards.length === 0 && !this.won && (b.action === "hover" || b.action === "rest")) {
+      b.exposed = fast ? 3.6 : 4.6;
+      b.action = "daze";
+      b.hurt = 0;
+      this.emit("crack", b.x, b.y);
+      if (!b.warned) {
+        b.warned = true;
+        this.say("Unguarded", "His shards are gone. Close in and strike!", 2.6);
+      }
+    }
   }
 }

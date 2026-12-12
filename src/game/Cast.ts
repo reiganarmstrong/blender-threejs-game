@@ -2,7 +2,7 @@ import { grade, connectedGround, species, hitCenter, windup as warningTime, stri
 import * as T from "three";
 import { addAt, glow, solid } from "./World";
 import { Cleave } from "./Cleave";
-import { castTime, chargeTime, clamp, type Effect, type Enemy, type Simulation } from "./Simulation";
+import { castTime, chargeTime, clamp, windTime, type Effect, type Enemy, type Simulation } from "./Simulation";
 const { sin, cos, PI, abs } = Math;
 const diamond = new T.OctahedronGeometry();
 const orb = new T.SphereGeometry(1, 12, 8);
@@ -290,7 +290,8 @@ export class Cast {
   private bodyFace = 1;
   private trails: T.Object3D[] = [];
   private boss: T.Object3D;
-  private runes = new T.Group();
+  private gems: { gem: T.Mesh<T.OctahedronGeometry, T.MeshStandardMaterial>; halo: T.Sprite; trail: T.Mesh[] }[] = [];
+  private face = { brow: 0, mouthX: 1, mouthY: 1, eye: 1 };
   private wisp = solid(orb, 0xf2ffcd);
   private light = new T.PointLight(mint, 2, 3);
   private shadows = [0, 1].map(() => new T.Mesh(shadow, shadowMaterial));
@@ -361,12 +362,6 @@ export class Cast {
     tint(this.guide, 0x24eaca, 0.28);
     this.guide.add(glow(mint, 2.5, 0.51));
     this.boss.scale.setScalar(3.45);
-    this.boss.add(this.runes);
-    for (let j = 0; j < 12; j++) {
-      const gem = solid(diamond, 0xffc057);
-      gem.scale.set(0.026, 0.059, 0.031);
-      this.runes.add(gem);
-    }
     for (const side of [-1, 1]) addAt(this.boss, glow(orange, 0.34), 0.137 * side, -0.02, 0.312);
     this.enemies = simulation.foes.map((f) => {
       const o = actor(species[f.kind]);
@@ -456,6 +451,90 @@ export class Cast {
     }
     this.fx = [];
   }
+  // Faceted amber crystals: they orbit point-out, shudder and turn toward the
+  // girl while winding up, then spin along their flight with a fading trail.
+  private drawShards(s: Simulation, t: number) {
+    const b = s.boss,
+      list = s.fighting && !s.won ? b.shards : [];
+    while (this.gems.length < list.length) {
+      const gem = new T.Mesh(
+        diamond,
+        new T.MeshStandardMaterial({ color: 0xffc057, emissive: 0xff8a1e, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.1, flatShading: true }),
+      );
+      const halo = glow(0xffa53a, 1.5, 0.55);
+      gem.add(halo);
+      const trail = [0, 1, 2, 3].map((i) => {
+        const ghost = new T.Mesh(
+          diamond,
+          new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.32 - i * 0.07, blending: T.AdditiveBlending, depthWrite: false }),
+        );
+        this.scene.add(ghost);
+        return ghost;
+      });
+      this.scene.add(gem);
+      this.gems.push({ gem, halo, trail });
+    }
+    const chestY = s.y + 0.9;
+    this.gems.forEach(({ gem, halo, trail }, i) => {
+      const p = list[i];
+      gem.visible = !!p;
+      trail.forEach((g) => (g.visible = !!p && p.state === "fly"));
+      if (!p) return;
+      const grow = p.grow * p.grow * (3 - 2 * p.grow);
+      let x = p.x,
+        y = p.y,
+        angle = Math.atan2(p.y - b.y, p.x - b.x) - PI / 2,
+        stretch = 1,
+        heat = 0.6;
+      if (p.state === "wind") {
+        const k = clamp(p.t / windTime, 0, 1);
+        x += sin(t * 61 + i) * 0.05 * k;
+        y += sin(t * 47 + i * 2) * 0.05 * k;
+        const aim = Math.atan2(chestY - p.y, s.x - p.x) - PI / 2;
+        angle += ((((aim - angle + PI) % (2 * PI)) + 2 * PI) % (2 * PI) - PI) * k;
+        stretch = 1 + 0.3 * k;
+        heat = 0.6 + 2.2 * k;
+      } else if (p.state === "fly") {
+        angle = Math.atan2(p.vy, p.vx) - PI / 2;
+        stretch = 1.45;
+        heat = 2.4;
+        trail.forEach((g, j) => {
+          const back = (j + 1) * 0.045;
+          g.position.set(p.x - p.vx * back, p.y - p.vy * back, 0.5);
+          g.rotation.set(0, 0, angle);
+          g.scale.set(0.15 * (1 - j * 0.18), 0.45 * (1 - j * 0.12), 0.15);
+        });
+      }
+      gem.position.set(x, y, 0.55);
+      gem.rotation.set(0, p.state === "fly" ? t * 18 : t * 2.2 + p.slot, angle, "ZYX");
+      gem.scale.set(0.2 * grow, 0.42 * grow * stretch, 0.2 * grow);
+      gem.material.emissiveIntensity = heat;
+      halo.material.opacity = 0.35 + 0.18 * heat;
+    });
+  }
+  // The boss's face: a smug default, a frown when struck, a sneer as he
+  // throws, a wince when a shard breaks and alarm while he is exposed.
+  private emote(s: Simulation, dt: number) {
+    const b = s.boss;
+    const goal =
+      b.hurt > 0
+        ? { brow: 0.48, mouthX: 1.1, mouthY: -1.5, eye: 0.5 }
+        : b.exposed > 0
+          ? { brow: -0.42, mouthX: 0.75, mouthY: -1.1, eye: 1.25 }
+          : b.wince > 0
+            ? { brow: -0.28, mouthX: 0.9, mouthY: -0.7, eye: 0.7 }
+            : b.grin > 0 || b.shards.some((p) => p.state === "wind")
+              ? { brow: 0.34, mouthX: 1.45, mouthY: 1.9, eye: 0.8 }
+              : { brow: 0.14, mouthX: 1, mouthY: 1, eye: 1 };
+    const k = 1 - Math.exp(-dt * 18);
+    const f = this.face;
+    for (const key of ["brow", "mouthX", "mouthY", "eye"] as const) f[key] += (goal[key] - f[key]) * k;
+    for (const side of [-1, 1]) {
+      joint(this.boss, "CrownlessBrow" + side).rotation.z = side * f.brow;
+      joint(this.boss, "CrownlessEye" + side).scale.y = f.eye;
+    }
+    joint(this.boss, "CrownlessMouth").scale.set(f.mouthX, f.mouthY, 1);
+  }
   draw(s: Simulation, t: number, dt: number) {
     const run = abs(s.vx) / 5.3,
       stride = sin(14 * t) * run;
@@ -506,6 +585,9 @@ export class Cast {
       "YXZ",
     );
     hero.rotation.x += 0.16 * extend - 0.11 * raise;
+    // Recoil: thrown back on her heels while a hit carries her away.
+    const recoil = clamp(s.stagger / 0.34, 0, 1);
+    hero.rotation.x -= 0.5 * recoil * recoil;
     joint(hero, "Head").rotation.set(
       0.055 * sin(t * 3) - lift * 0.093 + settle * 0.092,
       -0.22 * s.face,
@@ -737,11 +819,8 @@ export class Cast {
     const tell = b.action === "aim" || b.action === "rise" || (b.action === "hover" && b.timer < 0.5);
     tint(this.boss, orange, b.flash > 0 ? 0.83 : tell ? 0.34 : 0.028);
     this.boss.children.slice(-2).forEach((o) => (o.visible = tell));
-    this.runes.children.forEach((o, i) => {
-      const a = (i * PI) / 6 + t;
-      o.position.set(0.478 * cos(a), 0.45 * sin(a), -0.15);
-      o.rotation.z = a;
-    });
+    this.drawShards(s, t);
+    this.emote(s, dt);
     this.marker.visible = b.action === "rise";
     this.marker.position.set(b.target, 0.13, 0.3);
     this.marker.scale.set(1.73, 0.23, 1);
