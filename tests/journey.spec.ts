@@ -689,6 +689,29 @@ test("touching an orbiting shard hurts, spends that shard and throws the girl ba
   expect(game.stagger).toBeGreaterThan(0);
 });
 
+test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {
+  const game = bossFight();
+  const boss = game.boss;
+  let flown = 0,
+    lowest = Infinity,
+    hit = false;
+  const hp = game.hp;
+  for (let i = 0; i < 1200 && !hit; i++) {
+    game.step(dt, 0, false);
+    for (const p of boss.shards) {
+      expect(p.y).toBeGreaterThan(0.5);
+      if (p.state === "fly") {
+        flown = Math.max(flown, p.t);
+        lowest = Math.min(lowest, p.y);
+      }
+    }
+    hit = game.hp < hp;
+  }
+  expect(hit).toBe(true);
+  expect(flown).toBeGreaterThan(0.4);
+  expect(lowest).toBeGreaterThan(0.5);
+});
+
 test("strikes shatter shards; the head is shielded until the ring is gone, then he reels", () => {
   const game = bossFight();
   const boss = game.boss;

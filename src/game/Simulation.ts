@@ -1040,10 +1040,11 @@ export class Simulation {
           b.target = b.x < arena + 9 ? end - 2 : arena + 2;
         } else {
           // Throw the shards nearest the girl: one at a time, two when enraged.
-          const chest = { x: this.x, y: this.y + 0.9 };
+          const chest = { x: this.x, y: this.y + 0.9 },
+            reach = (p: Shard) => hypot(p.x - chest.x, p.y - chest.y) + (p.y < b.y - 0.2 ? 9 : 0);
           b.shards
             .filter((p) => p.state === "orbit" && p.grow >= 1)
-            .sort((p, q) => hypot(p.x - chest.x, p.y - chest.y) - hypot(q.x - chest.x, q.y - chest.y))
+            .sort((p, q) => reach(p) - reach(q))
             .slice(0, fast ? 2 : 1)
             .forEach((p, i) => {
               p.state = "wind";
@@ -1104,7 +1105,8 @@ export class Simulation {
         const r = ringRadius * (0.3 + 0.7 * ease(p.grow)) * (1 + 0.32 * pull);
         const a = p.slot + spin;
         p.x = b.x + r * Math.cos(a);
-        p.y = b.y + 0.92 * r * sin(a);
+        // The ring skims the floor rather than sinking into it when he sits low.
+        p.y = Math.max(0.55, b.y + 0.92 * r * sin(a));
         if (p.state === "wind" && p.t >= windTime) {
           const dx = this.x - p.x,
             dy = chestY - p.y,
