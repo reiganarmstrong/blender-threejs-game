@@ -56,6 +56,11 @@ export class ForestAudio {
     source.start(time);
     source.stop(time + duration);
   }
+  private bark(delay: number, pitch: number) {
+    this.tone(430 * pitch, 175 * pitch, 0.17, 0.13, "sawtooth", delay, 0.004);
+    this.tone(880 * pitch, 350 * pitch, 0.12, 0.045, "triangle", delay, 0.004);
+    this.rustle(1500, 420, 0.13, 0.2, delay, 0.004);
+  }
   // A short band of filtered air gives each cue a softer, physical onset.
   private rustle(from: number, to: number, duration: number, level: number, delay = 0, attack = 0.008) {
     const ctx = this.context;
@@ -156,6 +161,10 @@ export class ForestAudio {
         this.tone(187 * h, 347 * h, 0.86, 0.174 / h, "triangle", 0.026, 0.076);
         this.tone(316 * h, 265 * h, 0.51, 0.071 / h, "sine", 0.41, 0.068);
       }
+      // Three barks over the growl, each a dropping voiced pitch with breath on top.
+      this.bark(0.02, 1);
+      this.bark(0.24, 0.92);
+      this.bark(0.46, 0.84);
     } else {
       const heavy = fx === "cleave" || fx === "dash";
       this.rustle(heavy ? 2700 : 1660, 210, heavy ? 0.42 : 0.28, heavy ? 0.62 : 0.36, 0, 0.048);

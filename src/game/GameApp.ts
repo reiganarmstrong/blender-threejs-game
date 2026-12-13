@@ -193,6 +193,7 @@ export class GameApp {
         this.hitstop = 0.075;
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) this.shake = 0.34;
       }
+      if (type === "howl" && !matchMedia("(prefers-reduced-motion: reduce)").matches) this.shake = Math.max(this.shake, 0.2);
       if (type === "save") {
         this.save(s.save);
         this.updateTestLabel();

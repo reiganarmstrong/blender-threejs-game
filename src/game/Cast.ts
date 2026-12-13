@@ -2,7 +2,7 @@ import { grade, connectedGround, species, hitCenter, windup as warningTime, stri
 import * as T from "three";
 import { addAt, glow, solid } from "./World";
 import { Cleave } from "./Cleave";
-import { castTime, chargeTime, clamp, windTime, type Effect, type Enemy, type Simulation } from "./Simulation";
+import { castTime, chargeTime, clamp, howlRadius, windTime, type Effect, type Enemy, type Simulation } from "./Simulation";
 const { sin, cos, PI, abs } = Math;
 const diamond = new T.OctahedronGeometry();
 const orb = new T.SphereGeometry(1, 12, 8);
@@ -22,6 +22,7 @@ const shadowMaterial = new T.ShaderMaterial({
   }`,
 });
 const mint = 0x6cfff2,
+  gold = 0xffd23a,
   orange = 0xff643e;
 
 function joint(o: T.Object3D, name: string) {
@@ -397,7 +398,9 @@ export class Cast {
     )
       return;
     const color =
-      event === "block"
+      event === "howl"
+        ? gold
+        : event === "block"
         ? 0x98eeff
         : event === "catch" || event === "launch"
           ? 0xffc54c
@@ -416,11 +419,28 @@ export class Cast {
         : event === "bite"
           ? 0.34
           : event === "howl"
-            ? 6
+            ? howlRadius + 0.3
             : event === "win"
               ? 8
               : 1.19;
-    const count = nearDog ? 8 : event === "win" ? 96 : event === "save" || event === "break" ? 32 : 10;
+    const count =
+      event === "howl" ? 40 : nearDog ? 8 : event === "win" ? 96 : event === "save" || event === "break" ? 32 : 10;
+    if (event === "howl") {
+      // A bright core ring and a trailing shell race outward together, then the
+      // grit flies out past the shockwave to the full hit radius.
+      for (const [delay, scale, life, tint] of [
+        [0, howlRadius + 0.3, 0.62, 0xfff2a8],
+        [0.05, (howlRadius + 0.3) * 0.72, 0.5, gold],
+      ] as const) {
+        const mesh = solid(ring, tint);
+        mesh.material.transparent = true;
+        mesh.material.depthWrite = false;
+        mesh.material.side = T.DoubleSide;
+        mesh.material.blending = T.AdditiveBlending;
+        this.fx.push({ mesh, time: -delay, life, x, y, vx: 0, vy: 0, size: scale, expand: true, depth: 0.87 });
+        this.scene.add(mesh);
+      }
+    }
     for (let i = 0; i <= count; i++) {
       const mesh = solid(i ? diamond : ring, color);
       mesh.material.transparent = true;
@@ -428,11 +448,13 @@ export class Cast {
       mesh.material.side = T.DoubleSide;
       mesh.material.blending = T.AdditiveBlending;
       const angle = i * 2.4,
-        speed = 1 + (i % 7) * 0.57;
+        speed = event === "howl" ? 6 + (i % 7) * 1.1 : 1 + (i % 7) * 0.57;
       this.fx.push({
         mesh,
         time: 0,
-        life: (i ? 0.24 + 0.075 * (i % 7) : 0.45) * (event === "win" ? 3 : 1),
+        life:
+          (event === "howl" ? (i ? 0.46 + 0.07 * (i % 7) : 0.45) : i ? 0.24 + 0.075 * (i % 7) : 0.45) *
+          (event === "win" ? 3 : 1),
         x,
         y,
         vx: i ? cos(angle) * speed : 0,
@@ -762,9 +784,9 @@ export class Cast {
       this.bond.children.forEach((o, i) => {
         const k = (i / 20 + age * (s.howling ? 2 / castTime : 6)) % 1;
         if (o instanceof T.Mesh)
-          o.material.color.setHex(s.howling ? (i % 3 ? mint : 0xffed91) : i % 3 ? violet : 0xffebff);
+          o.material.color.setHex(s.howling ? (i % 3 ? gold : 0xfff2a8) : i % 3 ? violet : 0xffebff);
         const halo = o.children[0];
-        if (halo instanceof T.Sprite) halo.material.color.setHex(s.howling ? mint : violet);
+        if (halo instanceof T.Sprite) halo.material.color.setHex(s.howling ? gold : violet);
         o.position.lerpVectors(tip, muzzle, s.howling ? k : 1 - k);
         o.position.y += sin(k * PI) * (s.howling ? 1.04 : 0.58);
         o.position.z += sin(k * PI) * (slash ? 0.61 : 0.27);
@@ -842,6 +864,12 @@ export class Cast {
     });
     this.fx = this.fx.filter((f) => {
       f.time += dt;
+      // Delayed rings wait off-stage until their moment comes.
+      if (f.time < 0) {
+        f.mesh.visible = false;
+        return true;
+      }
+      f.mesh.visible = true;
       const k = f.time / f.life;
       if (k >= 1) {
         this.scene.remove(f.mesh);

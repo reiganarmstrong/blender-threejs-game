@@ -163,9 +163,11 @@ test("shrine powers are gated and specials respect cooldowns", () => {
   const powered = new Simulation(4);
   powered.shots.push({ x: powered.x + 2, y: powered.y + 1, vx: 0, vy: 0, wave: false, life: 2 });
   powered.press("howl");
+  // The shot is cancelled by the blast on release, not when the cast begins.
   powered.step(dt, 0, false);
+  for (let i = 0; i < 120 && powered.special > 0; i++) powered.step(dt, 0, false);
   expect(powered.shots).toHaveLength(0);
-  expect(powered.howlCD).toBe(8);
+  expect(powered.howlCD).toBeGreaterThan(7);
   for (let i = 0; i < 120; i++) powered.step(dt, 0, false);
   powered.press("howl");
   powered.step(dt, 0, false);
@@ -780,6 +782,37 @@ test("J strikes knock back small foes but not the squid or the Root Sentinel", (
 test("K and L shove every foe hard, the squid included", () => {
   expect(foeHit(1, "cleave")).toBeGreaterThan(7);
   expect(foeHit(0, "howl")).toBeGreaterThan(8);
+});
+
+function shotAt(game: Simulation, dx: number) {
+  const shot = { x: game.x + dx, y: game.y + 1, vx: 0, vy: 0, wave: false, life: 4 };
+  game.shots.push(shot);
+  return shot;
+}
+
+function strikeWith(move: "attack" | "cleave" | "howl", dx: number, frames: number) {
+  const game = new Simulation(0, true);
+  game.save = 99;
+  for (let i = 0; i < 200; i++) game.step(dt, 0, false);
+  game.ground = null;
+  game.face = 1;
+  game.x = 60;
+  game.y = 0;
+  game.foes = [];
+  const shot = shotAt(game, dx);
+  game.press(move);
+  for (let i = 0; i < frames; i++) game.step(dt, 0, false);
+  return !game.shots.includes(shot);
+}
+
+test("the branch, the cleave edge and the howl each cancel the shots they reach", () => {
+  expect(strikeWith("attack", 1.2, 60)).toBe(true);
+  expect(strikeWith("attack", -1.2, 60)).toBe(false);
+  expect(strikeWith("attack", 3.2, 60)).toBe(false);
+  expect(strikeWith("cleave", 3, 120)).toBe(true);
+  expect(strikeWith("cleave", 6.5, 120)).toBe(false);
+  expect(strikeWith("howl", 6.5, 200)).toBe(true);
+  expect(strikeWith("howl", 8.4, 200)).toBe(false);
 });
 
 test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {

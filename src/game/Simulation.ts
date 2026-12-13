@@ -90,6 +90,8 @@ function ease(value: number) {
 export const castTime = 0.62;
 export const chargeTime = 0.24;
 export const waveTime = 0.34;
+// The howl's hit area and its visible shockwave share this radius.
+export const howlRadius = 7.4;
 export const waveFade = 0.14;
 export const centerTime = 0.105;
 export const bossHP = 94;
@@ -393,7 +395,6 @@ export class Simulation {
       if (howl) {
         this.braceX = null;
         this.howlCD = 8;
-        this.shots = this.shots.filter((p) => hypot(this.x - p.x, this.y + 1 - p.y) > 6);
       } else {
         // Give the hound room to brace even if interrupted midway through a bite.
         const offset = this.dog.x - this.x;
@@ -437,7 +438,7 @@ export class Simulation {
           p === this.dog.prey &&
           hypot(p.x - this.dog.x - this.dog.face * 0.55, p.y - this.dog.y - 0.83) < 1 + r
         );
-      return howl ? hypot(dx, dy) < 6 + r : dx >= -r - 0.45 && dx < 2.1 + r && abs(dy) < 1.08 + r;
+      return howl ? hypot(dx, dy) < howlRadius + r : dx >= -r - 0.45 && dx < 2.1 + r && abs(dy) < 1.08 + r;
     };
     for (const f of this.foes) {
       // Resolve the side from the attacker at release, even if the player
@@ -486,6 +487,14 @@ export class Simulation {
         this.hp = Math.min(5, this.hp + 1);
       }
     }
+    // Every strike cancels the enemy shots its own area reaches: the branch for J,
+    // the cleave edge for K, the shockwave for L. Ground crests are not projectiles.
+    if (!bite)
+      for (const p of this.shots) {
+        if (p.terrain || p.life <= 0 || !hits(p, 0.3)) continue;
+        p.life = 0;
+        this.emit("break", p.x, p.y);
+      }
     const b = this.boss;
     if (!this.fighting) return;
     // Any attack can shatter the shards it reaches, orbiting or in flight.
