@@ -717,6 +717,13 @@ export class Cast {
       -s.dog.face * (0.25 - 0.21 * dogRun),
       0,
     );
+    // The hound's jaw: it gapes wide as it lunges, snaps shut on the bite, then
+    // gives a couple of quick chomps before settling. It also works while barking.
+    const lunge = s.dog.pounce > 0 ? 1 - s.dog.pounce / 0.48 : 0;
+    const gape = clamp((lunge - 0.15) / 0.25, 0, 1);
+    const wideOpen = gape * gape * (3 - 2 * gape) * (1 - clamp((lunge - 0.46) / 0.06, 0, 1));
+    const chomping = lunge > 0.52 && lunge < 0.95 ? Math.max(0, sin(((lunge - 0.52) / 0.43) * 2 * PI * 1.5)) : 0;
+    joint(dog, "Jaw").rotation.x = 0.95 * Math.max(wideOpen, 0.85 * chomping) + 0.22 * bark;
     wag(dog, t, s.dog.face, lift);
     for (const side of [-1, 1]) {
       joint(dog, "Ear" + side).rotation.x =
