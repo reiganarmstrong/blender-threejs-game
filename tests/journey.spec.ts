@@ -746,6 +746,42 @@ test("the half-HP regrow gives a girl still striking him time to back off", () =
   expect(game.hp).toBe(hp);
 });
 
+function foeHit(kind: number, move: "attack" | "cleave" | "howl") {
+  const game = new Simulation(0, true);
+  game.save = 99;
+  for (let i = 0; i < 200; i++) game.step(dt, 0, false);
+  // Pick a foe with open ground on both sides so the push is not stopped by a ledge edge.
+  const foe = game.foes.find(
+    (f) => f.kind === kind && f.hp > 0 && f.home.end - f.x > 4 && f.x - f.home.x > 4 && !f.home.ramp,
+  );
+  if (!foe) throw new Error("no foe of kind " + kind);
+  foe.action = "idle";
+  foe.timer = 99;
+  foe.stun = 0;
+  game.ground = foe.home;
+  game.face = 1;
+  game.x = foe.x - 1;
+  game.y = foe.y - 1;
+  let peak = 0;
+  game.press(move);
+  for (let i = 0; i < 150; i++) {
+    game.step(dt, 0, false);
+    peak = Math.max(peak, foe.kx);
+  }
+  return peak;
+}
+
+test("J strikes knock back small foes but not the squid or the Root Sentinel", () => {
+  expect(foeHit(0, "attack")).toBeGreaterThan(3);
+  expect(foeHit(3, "attack")).toBeGreaterThan(3);
+  expect(foeHit(1, "attack")).toBe(0);
+});
+
+test("K and L shove every foe hard, the squid included", () => {
+  expect(foeHit(1, "cleave")).toBeGreaterThan(7);
+  expect(foeHit(0, "howl")).toBeGreaterThan(8);
+});
+
 test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {
   const game = bossFight();
   const boss = game.boss;

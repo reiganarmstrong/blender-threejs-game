@@ -75,6 +75,7 @@ export interface Enemy extends Point {
   face: number;
   timer: number;
   stun: number;
+  kx: number;
   flash: number;
   action: "idle" | "tell" | "strike";
   block: number;
@@ -152,6 +153,7 @@ function enemies(checkpoint: number): Enemy[] {
         hp: home.gate && home.x < shrines[checkpoint].x ? 0 : max,
         timer: 1 + i * 0.34,
         stun: 0,
+        kx: 0,
         flash: 0,
         face: -1,
         action: "idle" as const,
@@ -459,6 +461,19 @@ export class Simulation {
       }
       f.hp -= damage;
       f.flash = 0.14;
+      // Specials shove every foe hard; the basic strike only moves the small ones.
+      // The squid and the Root Sentinel are too heavy for a basic strike.
+      const heavy = f.kind === 1 || f.kind === 2;
+      const push = bite
+        ? 0
+        : howl
+          ? 9.5 * (f.kind === 2 ? 0.6 : 1)
+          : type === "cleave"
+            ? 8.5 * (f.kind === 2 ? 0.6 : 1)
+            : basic && !heavy
+              ? 3.6
+              : 0;
+      if (push > 0) f.kx = (sign(f.x - source) || f.face) * push;
       // A bite still hurts a diving moth, but only a player strike can turn it back.
       if (!(bite && f.kind === 4 && f.action !== "idle")) {
         f.stun = Math.max(f.stun, howl ? 2.6 : bite ? 0.12 : basic ? 0.32 : 0.7);
@@ -946,6 +961,13 @@ export class Simulation {
     f.flash -= dt;
     f.block = Math.max(0, f.block - dt);
     f.stun -= dt;
+    if (f.kx !== 0) {
+      // Knockback slides the foe, then eases to a stop on its home ledge.
+      f.x += f.kx * dt;
+      f.kx *= Math.exp(-dt * 4);
+      if (abs(f.kx) < 0.05) f.kx = 0;
+      f.x = clamp(f.x, f.home.x - 0.3, f.home.end + 0.3);
+    }
     const insect = f.kind === 0,
       squid = f.kind === 1,
       frog = f.kind === 3,
