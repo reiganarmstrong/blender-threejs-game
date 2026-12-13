@@ -828,6 +828,42 @@ test("floor shockwaves are jumped, not swatted", () => {
 });
 
 
+test("a dash from the side stops at a platform's face and never slips underneath", () => {
+  const game = new Simulation();
+  const platform = course[2];
+  game.ground = null;
+  game.viewFloor = -50;
+  game.y = platform.y - 1.2;
+  game.x = platform.end + 2.5;
+  game.face = -1;
+  game.dash = 0.6;
+  game.vx = 0;
+  let inside = false;
+  for (let i = 0; i < 90; i++) {
+    game.step(dt, -1, false);
+    if (game.x > platform.x && game.x < platform.end) inside = true;
+  }
+  expect(inside).toBe(false);
+  expect(game.x).toBeGreaterThan(platform.end);
+});
+
+test("a short drop off a ledge is not a death; leaving the bottom of the screen is", () => {
+  const game = new Simulation();
+  const platform = course[2];
+  game.viewFloor = -5;
+  game.ground = null;
+  game.x = platform.x + 4;
+  game.y = platform.y - 3;
+  game.vy = 0;
+  game.immune = 0;
+  const hp = game.hp;
+  for (let i = 0; i < 6; i++) game.step(dt, 0, false);
+  expect(game.hp).toBe(hp);
+  game.y = -5.5;
+  game.step(dt, 0, false);
+  expect(game.hp).toBe(hp - 1);
+});
+
 test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {
   const game = bossFight();
   const boss = game.boss;

@@ -461,6 +461,8 @@ export class GameApp {
     const y = T.MathUtils.lerp(followY, landingView, descent);
     const offset = this.center.distanceTo(new T.Vector2(x, y));
     this.center.lerp(new T.Vector2(x, y), snap || offset > 13 ? 1 : 1 - Math.exp(-dt * 8.8));
+    // A fall only costs a heart once the girl has left the bottom of the screen.
+    s.viewFloor = this.center.y - h / 2;
     const z = snap ? distance : T.MathUtils.lerp(this.cam.position.z, distance, 1 - Math.exp(-dt * 5));
     this.shake = Math.max(0, this.shake - dt);
     const jolt = this.shake * this.shake * 2.2;
