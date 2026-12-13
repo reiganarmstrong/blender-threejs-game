@@ -488,10 +488,11 @@ export class Simulation {
       }
     }
     // Every strike cancels the enemy shots its own area reaches: the branch for J,
-    // the cleave edge for K, the shockwave for L. Ground crests are not projectiles.
+    // the cleave edge for K, the shockwave for L. Ground crests and the boss's
+    // floor shockwaves are hazards to jump, not projectiles.
     if (!bite)
       for (const p of this.shots) {
-        if (p.terrain || p.life <= 0 || !hits(p, 0.3)) continue;
+        if (p.terrain || p.wave || p.life <= 0 || !hits(p, 0.3)) continue;
         p.life = 0;
         this.emit("break", p.x, p.y);
       }
@@ -543,7 +544,7 @@ export class Simulation {
     const release = castTime - chargeTime;
     if (before > release && this.special <= release) {
       if (this.howling) {
-        this.emit("howl", this.dog.x, this.y + 0.88);
+        this.emit("howl", this.x, this.y + 0.88);
         this.resolveHit("howl");
       } else {
         this.wave = {

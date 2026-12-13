@@ -815,6 +815,19 @@ test("the branch, the cleave edge and the howl each cancel the shots they reach"
   expect(strikeWith("howl", 8.4, 200)).toBe(false);
 });
 
+test("floor shockwaves are jumped, not swatted", () => {
+  const game = new Simulation(0, true);
+  for (let i = 0; i < 200; i++) game.step(dt, 0, false);
+  game.foes = [];
+  game.face = 1;
+  const wave = { x: game.x + 1.2, y: 0.32, vx: 0, vy: 0, wave: true, life: 4 };
+  game.shots.push(wave);
+  game.press("attack");
+  for (let i = 0; i < 60; i++) game.step(dt, 0, false);
+  expect(game.shots.includes(wave)).toBe(true);
+});
+
+
 test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {
   const game = bossFight();
   const boss = game.boss;
