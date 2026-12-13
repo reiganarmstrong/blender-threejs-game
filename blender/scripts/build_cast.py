@@ -126,7 +126,7 @@ def limb(p, c, points, radii, n=10, soft=True):
 
 ink, hair, skin, gold, navy, milk, teal = (
     "191322",
-    "4A2A52",
+    "271927",
     "BD754C",
     "FFBC50",
     "243563",
@@ -271,20 +271,18 @@ fringe = hair_pivot("Fringe", (0, 0.27, 0.2), head)
 # Long, centre-parted hair falls past the cheeks and over the front of each
 # shoulder to the waist, nearly straight with a soft wave at the ends.
 for s in [-1, 1]:
-    for j in range(15):
-        d = j / 14
-        # Bangs spring from the front of the beret band and fall over the brow.
+    for j in range(12):
+        d = j / 11
         pts = [
-            (s * (0.03 + 0.1 * d), 0.22 - 0.02 * d, 0.4 - 0.02 * d),
-            (s * (0.14 + 0.08 * d), 0.14, 0.41 - 0.02 * d),
-            (s * (0.22 + 0.08 * d), 0.04, 0.38 - 0.03 * d),
-            (s * (0.3 + 0.04 * d), -0.06, 0.3 - 0.06 * d),
-            (s * (0.345 + 0.04 * d), -0.2, 0.2 - 0.04 * d),
-            (s * (0.36 + 0.1 * d), -0.4, 0.18 - 0.1 * d),
-            (s * (0.36 + 0.12 * d + wobble(j, 0.75, 0.03)), -0.56 + 0.04 * d, 0.16 - 0.1 * d),
-            (s * (0.38 + 0.13 * d + wobble(j, 1.0, 0.04)), -0.7 + 0.08 * d + 0.03 * sin(j * 2.1), 0.14 - 0.1 * d),
+            (s * (0.02 + 0.04 * d), 0.3 - 0.02 * d, 0.22 - 0.05 * d),
+            (s * (0.17 + 0.05 * d), 0.22 - 0.01 * d, 0.235 - 0.09 * d),
+            (s * (0.3 + 0.04 * d), 0.04, 0.16 - 0.12 * d),
+            (s * (0.345 + 0.06 * d), -0.2, 0.17 - 0.14 * d),
+            (s * (0.36 + 0.1 * d), -0.4, 0.22 - 0.16 * d),
+            (s * (0.36 + 0.12 * d + wobble(j, 0.75, 0.03)), -0.56 + 0.04 * d, 0.24 - 0.17 * d),
+            (s * (0.38 + 0.13 * d + wobble(j, 1.0, 0.04)), -0.7 + 0.08 * d + 0.03 * sin(j * 2.1), 0.22 - 0.17 * d),
         ]
-        strand(fringe, hair if j % 3 else "2A1B29", pts, taper(0.056 - 0.002 * (j % 4), 7))
+        strand(fringe, hair if j % 3 else "2A1B29", pts, taper(0.047 - 0.002 * (j % 4), 7))
     for j in range(3):
         strand(
             fringe,
@@ -317,53 +315,36 @@ for i in range(30):
         )
     curl(head, hair if i % 3 else "2A1B29", pts, [0.03, 0.04, 0.042, 0.04, 0.035, 0.025], 8)
 mane = hair_pivot("Mane", (0, 1.47, -0.19), girl)
-
-
-def jitter(i, k):
-    """Deterministic pseudo-random in [-1, 1] so the locks look hand-placed."""
-    return sin(i * 12.9898 + k * 78.233) * 43758.5453 % 1 * 2 - 1
-
-
-# The mane is grouped into clumps: each clump shares a root, then its locks
-# part and end at staggered lengths, so the hair reads as soft locks rather
-# than a sheet of parallel strands. The silhouette flares toward the waist.
-clumps = 6
-for c_i in range(clumps):
-    u = (c_i + 0.5) / clumps * 2 - 1
-    clump_len = 1.0 - 0.12 * u * u + 0.14 * jitter(c_i, 1)
-    for k_i in range(3):
-        i = c_i * 3 + k_i
-        spread = 0.035 * jitter(i, 2)
-        length = clump_len + 0.12 * jitter(i, 3)
-        dark = (i % 4 == 0)
+# Two layers of locks: a darker under-layer and a lighter top layer that
+# separates into individual waves toward the tips, plus a few fine wisps.
+for layer, (count, color, r, depth, short) in enumerate(
+    [(12, "241824", 0.056, 0.04, 0.06), (15, hair, 0.047, 0.0, 0.0)]
+):
+    for i in range(count):
+        u = i / (count - 1) * 2 - 1
+        length = 1.04 - 0.14 * u * u - short + 0.07 * sin(i * 2.7 + layer)
+        k = 7
         pts = []
-        for q in range(7):
-            f = q / 6
+        for q in range(k):
+            f = q / (k - 1)
             pts.append(
                 (
-                    (u + spread) * (0.3 + 0.2 * f ** 1.1) + wobble(i, f, 0.04),
-                    0.02 - 0.05 * u * u - length * f,
-                    0.03 + 0.05 * (1 - abs(u)) - 0.44 * f ** 1.25 + 0.03 * sin(f * 2 * pi + i),
+                    u * (0.31 + 0.13 * f ** 1.2) + wobble(i + 3 * layer, f, 0.045),
+                    0.02 - 0.06 * u * u - length * f,
+                    0.03 + depth - 0.44 * f ** 1.25 + 0.035 * sin(f * 2 * pi + i),
                 )
             )
-        # Each lock tip flicks outward on its own side.
+        # Tips flick outward, alternating so the ends read as separate locks.
         x, y, z = pts[-1]
-        pts[-1] = (x * 1.1 + 0.03 * (1 if u + spread > 0 else -1), y + 0.03, z + 0.05)
-        strand(
-            mane,
-            "2E1A33" if dark else hair,
-            [(p[0], 1.47 + p[1], -0.19 + p[2]) for p in pts],
-            taper(0.068 - 0.008 * (k_i % 2), 7),
-        )
-# Lilac sheen threaded through the top of the mane so the dark hair catches light.
-for i in range(7):
-    u = (i + 0.5) / 7 * 2 - 1
+        pts[-1] = (x * 1.07 + 0.025 * (1 if i % 2 else -1), y + 0.04, z + 0.05)
+        strand(mane, color, [(p[0], 1.47 + p[1], -0.19 + p[2]) for p in pts], taper(r, k))
+for i in range(6):
+    u = (i + 0.5) / 6 * 2 - 1
     pts = [
-        (u * (0.32 + 0.12 * f) + wobble(i + 11, f, 0.05), 0.0 - 0.06 * u * u - 0.95 * f, 0.04 - 0.3 * f)
+        (u * (0.3 + 0.12 * f) + wobble(i + 7, f, 0.06), 0.03 - 0.07 * u * u - 0.9 * f, 0.06 - 0.42 * f)
         for f in [q / 5 for q in range(6)]
     ]
-    strand(mane, "A277B8", [(p[0], 1.47 + p[1], -0.19 + p[2]) for p in pts], taper(0.016, 6), 6)
-
+    strand(mane, "5E4258", [(p[0], 1.47 + p[1], -0.19 + p[2]) for p in pts], taper(0.011, 6), 6)
 # Slouched beret with a turned ribbed band and a small enamel flower pin.
 form(
     head,

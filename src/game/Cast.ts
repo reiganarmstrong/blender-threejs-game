@@ -92,7 +92,7 @@ export function dress(model: T.Group, name: string) {
           // hairTrail runs from -1 to 1 after a turn: the drag starts on the
           // old side and swings round through an outward arc.
           float swing = 1. - hairTrail * hairTrail;
-          transformed.x += (.032 + .04 * hairStream) * wave * w + .14 * swing * w * w;
+          transformed.x += (.022 + .04 * hairStream) * wave * w + .14 * swing * w * w;
           transformed.z += (-(.03 + .2 * hairStream + .1 * max(0., hairRise)) * w * hairTrail + .028 * cos(hairTime * 1.9 - w * 4. + ph)) * w;
           transformed.y += (.13 * hairStream + .46 * hairRise + .06 * swing + .012 * wave) * w * w;
         `,
