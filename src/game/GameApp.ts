@@ -75,7 +75,6 @@ export class GameApp {
   private ready = false;
   private error: string | null = null;
   private previous = 0;
-  private accumulator = 0;
   private manual: number | null = null;
   private ending = 0;
   private pressed = new Set<string>();
@@ -215,7 +214,6 @@ export class GameApp {
     this.mode = paused ? "paused" : "playing";
     this.manual = null;
     this.previous = performance.now();
-    this.accumulator = 0;
     this.menu();
     audio.start();
     this.draw(0, true);
@@ -411,11 +409,16 @@ export class GameApp {
     } else if (this.mode === "playing") {
       const down = (...names: string[]) => names.some((name) => this.pressed.has(name));
       const dir = +down("KeyD", "ArrowRight") - +down("KeyA", "ArrowLeft");
+      // Advance by the frame's real elapsed time, in substeps no longer than `step`.
+      // Snapping to fixed steps made every frame move a different amount.
       if (this.hitstop > 0) this.hitstop -= dt;
-      else this.accumulator += dt;
-      while (this.accumulator >= step) {
-        this.state.step(step, dir, down("Space", "KeyW", "ArrowUp"));
-        this.accumulator -= step;
+      else {
+        const held = down("Space", "KeyW", "ArrowUp");
+        for (let left = dt; left > 1e-6; ) {
+          const h = Math.min(step, left);
+          this.state.step(h, dir, held);
+          left -= h;
+        }
       }
       audio.ambient(this.state.fighting);
       this.draw(dt);
