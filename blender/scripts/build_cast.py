@@ -126,7 +126,7 @@ def limb(p, c, points, radii, n=10, soft=True):
 
 ink, hair, skin, gold, navy, milk, teal = (
     "191322",
-    "271927",
+    "3E2543",
     "BD754C",
     "FFBC50",
     "243563",
@@ -271,8 +271,8 @@ fringe = hair_pivot("Fringe", (0, 0.27, 0.2), head)
 # Long, centre-parted hair falls past the cheeks and over the front of each
 # shoulder to the waist, nearly straight with a soft wave at the ends.
 for s in [-1, 1]:
-    for j in range(12):
-        d = j / 11
+    for j in range(15):
+        d = j / 14
         pts = [
             (s * (0.02 + 0.04 * d), 0.3 - 0.02 * d, 0.22 - 0.05 * d),
             (s * (0.17 + 0.05 * d), 0.22 - 0.01 * d, 0.235 - 0.09 * d),
@@ -282,7 +282,7 @@ for s in [-1, 1]:
             (s * (0.36 + 0.12 * d + wobble(j, 0.75, 0.03)), -0.56 + 0.04 * d, 0.24 - 0.17 * d),
             (s * (0.38 + 0.13 * d + wobble(j, 1.0, 0.04)), -0.7 + 0.08 * d + 0.03 * sin(j * 2.1), 0.22 - 0.17 * d),
         ]
-        strand(fringe, hair if j % 3 else "2A1B29", pts, taper(0.047 - 0.002 * (j % 4), 7))
+        strand(fringe, hair if j % 3 else "2A1B29", pts, taper(0.056 - 0.002 * (j % 4), 7))
     for j in range(3):
         strand(
             fringe,

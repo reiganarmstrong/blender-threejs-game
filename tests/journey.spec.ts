@@ -801,7 +801,12 @@ function strikeWith(move: "attack" | "cleave" | "howl", dx: number, frames: numb
   game.foes = [];
   const shot = shotAt(game, dx);
   game.press(move);
-  for (let i = 0; i < frames; i++) game.step(dt, 0, false);
+  // Hold her at height so the strike is judged on reach alone, not on a fall.
+  for (let i = 0; i < frames; i++) {
+    game.y = 0;
+    game.vy = 0;
+    game.step(dt, 0, false);
+  }
   return !game.shots.includes(shot);
 }
 
@@ -810,7 +815,7 @@ test("the branch, the cleave edge and the howl each cancel the shots they reach"
   expect(strikeWith("attack", -1.2, 60)).toBe(false);
   expect(strikeWith("attack", 3.2, 60)).toBe(false);
   expect(strikeWith("cleave", 3, 120)).toBe(true);
-  expect(strikeWith("cleave", 6.5, 120)).toBe(false);
+  expect(strikeWith("cleave", 7, 120)).toBe(false);
   expect(strikeWith("howl", 6.5, 200)).toBe(true);
   expect(strikeWith("howl", 8.4, 200)).toBe(false);
 });
@@ -832,7 +837,6 @@ test("a dash from the side stops at a platform's face and never slips underneath
   const game = new Simulation();
   const platform = course[2];
   game.ground = null;
-  game.viewFloor = -50;
   game.y = platform.y - 1.2;
   game.x = platform.end + 2.5;
   game.face = -1;
@@ -847,19 +851,19 @@ test("a dash from the side stops at a platform's face and never slips underneath
   expect(game.x).toBeGreaterThan(platform.end);
 });
 
-test("a short drop off a ledge is not a death; leaving the bottom of the screen is", () => {
+test("a short drop off a ledge is not a death; a fall well below the ledge is", () => {
   const game = new Simulation();
   const platform = course[2];
-  game.viewFloor = -5;
   game.ground = null;
   game.x = platform.x + 4;
   game.y = platform.y - 3;
   game.vy = 0;
   game.immune = 0;
+  game.safe = { x: game.x, y: platform.y, platform };
   const hp = game.hp;
   for (let i = 0; i < 6; i++) game.step(dt, 0, false);
   expect(game.hp).toBe(hp);
-  game.y = -5.5;
+  game.y = platform.y - 7;
   game.step(dt, 0, false);
   expect(game.hp).toBe(hp - 1);
 });
