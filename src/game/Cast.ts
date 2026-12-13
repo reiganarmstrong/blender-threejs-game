@@ -817,7 +817,9 @@ export class Cast {
     this.boss.position.set(b.x, b.y, 0);
     this.boss.rotation.y = clamp((s.x - b.x) * 0.128, -0.78, 0.78);
     const tell = b.action === "aim" || b.action === "rise" || (b.action === "hover" && b.timer < 0.5);
-    tint(this.boss, orange, b.flash > 0 ? 0.83 : tell ? 0.34 : 0.028);
+    const waking = b.action === "daze" && b.exposed < 0.75 && sin(t * 26) > 0;
+    // A light flash keeps his frown readable when struck.
+    tint(this.boss, orange, b.flash > 0 ? 0.36 : tell || waking ? 0.3 : 0.028);
     this.boss.children.slice(-2).forEach((o) => (o.visible = tell));
     this.drawShards(s, t);
     this.emote(s, dt);

@@ -689,6 +689,41 @@ test("touching an orbiting shard hurts, spends that shard and throws the girl ba
   expect(game.stagger).toBeGreaterThan(0);
 });
 
+test("an invulnerable girl passes through shards without spending them", () => {
+  const game = bossFight();
+  const boss = game.boss;
+  boss.action = "rest";
+  boss.timer = 10;
+  const count = boss.shards.length;
+  const shard = boss.shards.reduce((a, b) => (b.y < a.y ? b : a));
+  game.ground = null;
+  game.x = shard.x + 0.3;
+  game.y = shard.y - 0.9;
+  game.immune = 1;
+  game.step(dt, 0, false);
+  expect(boss.shards.length).toBe(count);
+});
+
+test("when his daze ends he lifts away and cannot ram a girl still striking him", () => {
+  const game = bossFight();
+  const boss = game.boss;
+  boss.shards = [];
+  boss.action = "hover";
+  for (let i = 0; i < 10; i++) game.step(dt, 0, false);
+  expect(boss.action).toBe("daze");
+  for (let i = 0; i < 400 && boss.exposed > 0.8; i++) game.step(dt, 0, false);
+  game.ground = null;
+  const hp = game.hp;
+  for (let i = 0; i < 150; i++) {
+    game.x = boss.x - 0.5;
+    game.y = 0.6;
+    game.vx = game.vy = 0;
+    game.step(dt, 0, false);
+  }
+  expect(game.hp).toBe(hp);
+  expect(boss.y).toBeGreaterThan(2.3);
+});
+
 test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {
   const game = bossFight();
   const boss = game.boss;

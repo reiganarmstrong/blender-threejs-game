@@ -118,6 +118,7 @@ const ring = (count: number): Shard[] =>
 const freshBoss = () => ({
   shards: ring(8),
   exposed: 0,
+  calm: 0,
   hurt: 0,
   wince: 0,
   grin: 0,
@@ -790,7 +791,7 @@ export class Simulation {
     }
     if (this.x > arena + 0.5 && !this.fighting) {
       this.fighting = true;
-      this.say("The Unhaired", "Jump his sweep. Strike when he stops.", 3);
+      this.say("The Unhaired", "Shatter his shards, leap his sweep, strike when he reels.", 3);
     }
     this.follow(dt);
     if (this.strikeDelay > 0) {
@@ -1023,7 +1024,9 @@ export class Simulation {
       // Without his shards he drifts low and dazed, open to the stick.
       b.exposed -= dt;
       b.action = "daze";
-      b.y += (1.42 + 0.12 * sin(this.time * 2.3) - b.y) * dt * 4;
+      // In his last moments dazed he lifts clear of the girl, a tell that the ring is coming back.
+      const waking = b.exposed < 0.75;
+      b.y += ((waking ? 2.9 : 1.42 + 0.12 * sin(this.time * 2.3)) - b.y) * dt * (waking ? 5 : 4);
       if (b.exposed <= 0) this.regrow(b, fast);
     } else if (b.action === "hover") {
       b.y = 3 + 0.46 * sin(this.time * 3);
@@ -1085,10 +1088,12 @@ export class Simulation {
       }
     }
     this.shards(b, dt, fast);
-    if (b.exposed <= 0 && hypot(b.x - this.x, b.y - this.y - 0.84) < 1.48) this.damage(false, b.x, 1.45);
+    b.calm -= dt;
+    if (b.exposed <= 0 && b.calm <= 0 && hypot(b.x - this.x, b.y - this.y - 0.84) < 1.48) this.damage(false, b.x, 1.45);
   }
   private regrow(b: Simulation["boss"], fast: boolean) {
     b.exposed = 0;
+    b.calm = 0.9;
     b.shards = ring(fast ? 10 : 8);
     b.action = "rest";
     b.timer = 1.3;
@@ -1129,7 +1134,7 @@ export class Simulation {
         }
       }
       // Touching a shard hurts, and spends it.
-      if (p.grow > 0.6 && hypot(p.x - this.x, p.y - chestY) < (p.state === "fly" ? 0.62 : 0.7)) {
+      if (p.grow > 0.6 && this.immune <= 0 && hypot(p.x - this.x, p.y - chestY) < (p.state === "fly" ? 0.62 : 0.7)) {
         p.dead = true;
         this.emit("break", p.x, p.y);
         this.damage(false, p.state === "fly" ? p.x - p.vx : p.x, p.state === "fly" ? 1.2 : 1);
