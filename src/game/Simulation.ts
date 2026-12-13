@@ -1093,7 +1093,7 @@ export class Simulation {
   }
   private regrow(b: Simulation["boss"], fast: boolean) {
     b.exposed = 0;
-    b.calm = 0.9;
+    b.calm = 1.1;
     b.shards = ring(fast ? 10 : 8);
     b.action = "rest";
     b.timer = 1.3;
@@ -1134,7 +1134,8 @@ export class Simulation {
         }
       }
       // Touching a shard hurts, and spends it.
-      if (p.grow > 0.6 && this.immune <= 0 && hypot(p.x - this.x, p.y - chestY) < (p.state === "fly" ? 0.62 : 0.7)) {
+      // A freshly regrown ring only bites once his wake-up grace has passed.
+      if (p.grow > 0.6 && this.immune <= 0 && (p.state === "fly" || b.calm <= 0) && hypot(p.x - this.x, p.y - chestY) < (p.state === "fly" ? 0.62 : 0.7)) {
         p.dead = true;
         this.emit("break", p.x, p.y);
         this.damage(false, p.state === "fly" ? p.x - p.vx : p.x, p.state === "fly" ? 1.2 : 1);

@@ -819,7 +819,7 @@ export class Cast {
     const tell = b.action === "aim" || b.action === "rise" || (b.action === "hover" && b.timer < 0.5);
     const waking = b.action === "daze" && b.exposed < 0.75 && sin(t * 26) > 0;
     // A light flash keeps his frown readable when struck.
-    tint(this.boss, orange, b.flash > 0 ? 0.36 : tell || waking ? 0.3 : 0.028);
+    tint(this.boss, orange, b.flash > 0 ? 0.22 : tell || waking ? 0.3 : 0.028);
     this.boss.children.slice(-2).forEach((o) => (o.visible = tell));
     this.drawShards(s, t);
     this.emote(s, dt);

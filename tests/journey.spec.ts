@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { Simulation } from "../src/game/Simulation";
+import { Simulation, bossHP } from "../src/game/Simulation";
 import { landscape, positionLift } from "../src/game/Terrain";
 import { altitude, arena, course, shrines, sidePaths, type Ledge } from "../src/game/level";
 
@@ -722,6 +722,28 @@ test("when his daze ends he lifts away and cannot ram a girl still striking him"
   }
   expect(game.hp).toBe(hp);
   expect(boss.y).toBeGreaterThan(2.3);
+});
+
+test("the half-HP regrow gives a girl still striking him time to back off", () => {
+  const game = bossFight();
+  const boss = game.boss;
+  boss.shards = [];
+  boss.action = "hover";
+  for (let i = 0; i < 10; i++) game.step(dt, 0, false);
+  boss.hp = Math.floor(bossHP / 2) + 1;
+  game.x = boss.x - 1.4;
+  game.face = 1;
+  const hp = game.hp;
+  for (let i = 0; i < 60 && boss.hp > bossHP / 2; i++) {
+    if (game.special <= 0) game.press("attack");
+    game.step(dt, 0, true);
+  }
+  expect(boss.hp).toBeLessThanOrEqual(bossHP / 2);
+  for (let i = 0; i < 110; i++) {
+    if (game.special <= 0) game.press("attack");
+    game.step(dt, 0, true);
+  }
+  expect(game.hp).toBe(hp);
 });
 
 test("a thrown shard visibly winds, then flies above the floor all the way to the girl", () => {
