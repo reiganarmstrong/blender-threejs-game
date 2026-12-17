@@ -941,3 +941,19 @@ test("enemy contact knocks the girl away from the enemy", () => {
     expect(Math.sign(game.vx)).toBe(side);
   }
 });
+
+test("the hound resumes her running stride after a killing bite", () => {
+  const game = new Simulation();
+  const foe = game.foes[0];
+  foe.hp = 1;
+  for (let i = 0; i < 1200 && foe.hp > 0; i++) {
+    if (game.ground && game.ground !== foe.home && game.x > game.ground.end - 0.45) game.press("jump");
+    game.step(dt, game.x < foe.home.x + 2.2 ? 1 : 0, true);
+  }
+  expect(foe.hp).toBe(0);
+  for (let i = 0; i < 72; i++) game.step(dt, 1, false);
+  expect(game.ground).toBe(foe.home);
+  expect(Math.abs(game.dog.speed)).toBeGreaterThan(2);
+  expect(game.dog.prey).toBeNull();
+  expect(game.dog.pounce).toBeLessThanOrEqual(0);
+});

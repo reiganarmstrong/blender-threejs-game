@@ -909,6 +909,7 @@ export class Simulation {
         this.fighting && this.boss.exposed > 0 && abs(this.boss.x - this.x) < 6.6 ? this.boss : (candidates[0] ?? null);
     }
     if (dog.prey && dog.prey.hp <= 0) {
+      dog.pounce = 0;
       dog.prey = null;
       dog.recovery = 0.53;
     }
