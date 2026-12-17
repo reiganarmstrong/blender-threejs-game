@@ -241,10 +241,9 @@ def face(p, man=False):
 girl = pivot("Wanderer")
 head = pivot("Head", (0, 1.45, 0), girl)
 face(head)
-ball(head, hair, (0, 0.06, -0.098), (0.38, 0.401, 0.31))
+ball(head, hair, (0, 0.035, -0.055), (0.354, 0.35, 0.308))
 head.scale = (1.17, 1.17, 1.13)
-# Fine hair: many tapered locks instead of a few thick tubes. Locks live
-# under their own pivots so the runtime can bend each strand from root to tip.
+# Positions are authored in parent space and stored relative to the hair pivot.
 hair_roots = {}
 
 
@@ -258,93 +257,56 @@ def strand(p, c, points, radii, n=8):
     curl(p, c, [tuple(Vector(q) - o) for q in points], radii, n)
 
 
-def taper(r, k):
-    """Radii for k knots: full near the root, thinning to a fine point."""
-    return [r * (1 - (i / (k - 1)) ** 1.7) + 0.0008 for i in range(k)]
-
-
-def wobble(i, f, a=1.0):
-    return a * sin(f * 2.6 * pi + i * 1.93) * f
-
-
-fringe = hair_pivot("Fringe", (0, 0.27, 0.2), head)
-# Long, centre-parted hair falls past the cheeks and over the front of each
-# shoulder to the waist, nearly straight with a soft wave at the ends.
-for s in [-1, 1]:
-    for j in range(12):
-        d = j / 11
-        pts = [
-            (s * (0.02 + 0.04 * d), 0.3 - 0.02 * d, 0.22 - 0.05 * d),
-            (s * (0.17 + 0.05 * d), 0.22 - 0.01 * d, 0.235 - 0.09 * d),
-            (s * (0.3 + 0.04 * d), 0.04, 0.16 - 0.12 * d),
-            (s * (0.345 + 0.06 * d), -0.2, 0.17 - 0.14 * d),
-            (s * (0.36 + 0.1 * d), -0.4, 0.22 - 0.16 * d),
-            (s * (0.36 + 0.12 * d + wobble(j, 0.75, 0.03)), -0.56 + 0.04 * d, 0.24 - 0.17 * d),
-            (s * (0.38 + 0.13 * d + wobble(j, 1.0, 0.04)), -0.7 + 0.08 * d + 0.03 * sin(j * 2.1), 0.22 - 0.17 * d),
-        ]
-        strand(fringe, hair if j % 3 else "2A1B29", pts, taper(0.047 - 0.002 * (j % 4), 7))
+# Sweep the part out over the temples, then turn the ends back in.
+fringe = hair_pivot("Fringe", (0, 0.2, 0), head)
+for s in (-1, 1):
     for j in range(3):
-        strand(
-            fringe,
-            "5E4258",
-            [
-                (s * (0.1 + 0.04 * j), 0.25, 0.25 - 0.02 * j),
-                (s * (0.28 + 0.02 * j), 0.1, 0.2),
-                (s * (0.34 + 0.02 * j), -0.15, 0.18 - 0.02 * j),
-                (s * (0.355 + 0.02 * j), -0.42, 0.21 - 0.03 * j),
-                (s * (0.35 + 0.03 * j), -0.62 + 0.04 * j, 0.23 - 0.04 * j),
-            ],
-            taper(0.01, 5),
-            6,
-        )
+        d = j / 2
+        pts = [
+            (-0.055 + s * 0.05 * d, 0.213, 0.255 - 0.055 * d),
+            (s * (0.16 + 0.055 * d), 0.146 + 0.03 * d, 0.246 - 0.1 * d),
+            (s * (0.296 + 0.04 * d), 0.056, 0.167 - 0.125 * d),
+            (s * (0.332 + 0.045 * d), -0.13, 0.156 - 0.137 * d),
+            (s * (0.318 + 0.071 * d), -0.32, 0.212 - 0.15 * d),
+            (s * (0.351 + 0.07 * d), -0.51, 0.243 - 0.165 * d),
+            (s * (0.307 + 0.064 * d), (-0.59, -0.713, -0.665)[j] + s * 0.022, (0.218, 0.163, 0.128)[j]),
+        ]
+        strand(fringe, ("352233", "301E2E", hair)[j], pts,
+               [0.046, 0.06, 0.064, 0.065, 0.058, 0.042, 0.001], 14)
 
-# Fine strands over the back of the skull, from under the beret down into
-# the mane, so the head reads as hair rather than a smooth shell.
-for i in range(30):
-    u = i / 29 * 2 - 1
-    psi = pi + u * 1.55
-    pts = []
-    for t in [0.7, 1.05, 1.4, 1.75, 2.05, 2.3]:
-        k = 1.03 + 0.012 * sin(i * 2.7 + t * 3)
-        pts.append(
-            (
-                sin(t) * sin(psi) * 0.38 * k,
-                0.06 + cos(t) * 0.401 * k,
-                -0.098 + sin(t) * cos(psi) * 0.31 * k,
-            )
-        )
-    curl(head, hair if i % 3 else "2A1B29", pts, [0.03, 0.04, 0.042, 0.04, 0.035, 0.025], 8)
-mane = hair_pivot("Mane", (0, 1.47, -0.19), girl)
-# Two layers of locks: a darker under-layer and a lighter top layer that
-# separates into individual waves toward the tips, plus a few fine wisps.
-for layer, (count, color, r, depth, short) in enumerate(
-    [(12, "241824", 0.056, 0.04, 0.06), (15, hair, 0.047, 0.0, 0.0)]
-):
-    for i in range(count):
-        u = i / (count - 1) * 2 - 1
-        length = 1.04 - 0.14 * u * u - short + 0.07 * sin(i * 2.7 + layer)
-        k = 7
-        pts = []
-        for q in range(k):
-            f = q / (k - 1)
-            pts.append(
-                (
-                    u * (0.31 + 0.13 * f ** 1.2) + wobble(i + 3 * layer, f, 0.045),
-                    0.02 - 0.06 * u * u - length * f,
-                    0.03 + depth - 0.44 * f ** 1.25 + 0.035 * sin(f * 2 * pi + i),
-                )
-            )
-        # Tips flick outward, alternating so the ends read as separate locks.
-        x, y, z = pts[-1]
-        pts[-1] = (x * 1.07 + 0.025 * (1 if i % 2 else -1), y + 0.04, z + 0.05)
-        strand(mane, color, [(p[0], 1.47 + p[1], -0.19 + p[2]) for p in pts], taper(r, k))
-for i in range(6):
-    u = (i + 0.5) / 6 * 2 - 1
-    pts = [
-        (u * (0.3 + 0.12 * f) + wobble(i + 7, f, 0.06), 0.03 - 0.07 * u * u - 0.9 * f, 0.06 - 0.42 * f)
-        for f in [q / 5 for q in range(6)]
-    ]
-    strand(mane, "5E4258", [(p[0], 1.47 + p[1], -0.19 + p[2]) for p in pts], taper(0.011, 6), 6)
+# Flatten each lock along the arc of the head. Overlap adjacent edges until
+# the soft S bend at the hem, where the locks separate into staggered tips.
+mane = hair_pivot("Mane", (0, 0.2, 0), head)
+for i in range(13):
+    u = (i - 6) / 6
+    a = u * 1.54
+    length = 0.86 - 0.15 * u * u + 0.051 * cos(i * 2.5)
+    rings = []
+    # Height, horizontal and rear radii, rear offset, lock width and thickness.
+    for y, rx, rz, back, width, depth in smooth_path([
+        (0.21, 0.293, 0.269, 0.038, 0.067, 0.045),
+        (0.14, 0.331, 0.30, 0.047, 0.075, 0.052),
+        (0.015, 0.36, 0.327, 0.059, 0.084, 0.065),
+        (-0.19, 0.356, 0.302, 0.095, 0.086, 0.073),
+        (-0.41, 0.388, 0.264, 0.167, 0.091, 0.077),
+        (-length * 0.79, 0.414, 0.234, 0.232, 0.077, 0.06),
+        (-length * 0.91, 0.402, 0.212, 0.252, 0.042, 0.033),
+        (-length, 0.358, 0.206, 0.209, 0.001, 0.001),
+    ], 4):
+        bend = max(0, -y / length)
+        angle = a + 0.135 * sin(6 * bend + u * 3) * bend + 0.036 * sin(i * 2.3) * bend ** 3
+        x = rx * sin(angle)
+        z = -back - rz * cos(angle)
+        ring = []
+        for j in range(16):
+            t = j * pi / 8
+            w, h = width * cos(t), depth * sin(t)
+            ring.append((x + w * cos(angle) + h * sin(angle), y - 0.2,
+                         z + w * sin(angle) - h * cos(angle)))
+        rings.append(ring)
+    surface(mane, ("301E2E", "352233", "2E1D2C", "322030")[i % 4], rings)
+
+
 # Slouched beret with a turned ribbed band and a small enamel flower pin.
 form(
     head,
@@ -361,17 +323,17 @@ form(
     ),
     48,
 )
-form(head, "BD8252", [(0.144, 0.378, 0.376, 0, 0), (0.236, 0.398, 0.394, 0, 0)], 48)
+form(head, "BD8252", [(0.144, 0.399, 0.389, 0, -0.023), (0.236, 0.408, 0.401, 0, -0.023)], 48)
 for i in range(68):
     a = i * pi / 34
     curl(
         head,
         "DCA56E",
         [
-            (0.371 * cos(a), 0.143, 0.367 * sin(a)),
-            (0.389 * cos(a + 0.016), 0.178, 0.383 * sin(a + 0.016)),
-            (0.393 * cos(a + 0.032), 0.222, 0.392 * sin(a + 0.032)),
-            (0.382 * cos(a + 0.039), 0.241, 0.384 * sin(a + 0.039)),
+            (0.394 * cos(a), 0.143, -0.023 + 0.384 * sin(a)),
+            (0.402 * cos(a + 0.016), 0.178, -0.023 + 0.393 * sin(a + 0.016)),
+            (0.405 * cos(a + 0.032), 0.222, -0.023 + 0.399 * sin(a + 0.032)),
+            (0.398 * cos(a + 0.039), 0.241, -0.023 + 0.393 * sin(a + 0.039)),
         ],
         [0.008, 0.014, 0.014, 0.005],
         8,
@@ -539,7 +501,7 @@ for i in range(3):
 ball(stick, "BCFFF2", path[5], (0.055,) * 3)
 
 dog = pivot("Hound", (-1.58, 0, 0))
-fur, dark = "545467", "31303D"
+fur, dark = "5B5757", "393538"
 ball(dog, fur, (0, 0.613, 0), (0.246, 0.277, 0.54))
 stripes = ["ED4080", "FFA0A8", "FFBA18", "FFF6D6", "FF2771", "B6EA38", "FA437C"]
 for i, c in enumerate(stripes):
@@ -557,7 +519,14 @@ for i, c in enumerate(stripes):
     )
 neck = pivot("Muzzle", (0, 0.917, 0.468), dog)
 neck.scale = (1.18, 1.18, 1.18)
-ball(neck, fur, (0, 0, 0), (0.282, 0.265, 0.276), 32)
+form(neck, fur, smooth_path([
+    (-0.233, 0.106, 0.145, 0, 0.051),
+    (-0.154, 0.202, 0.225, 0, 0.022),
+    (0.015, 0.266, 0.265, 0, 0),
+    (0.139, 0.268, 0.247, 0, -0.012),
+    (0.218, 0.209, 0.192, 0, -0.016),
+    (0.248, 0.083, 0.093, 0, -0.021),
+]), 36)
 limb(dog, "C32D63", [(0, 0.67, 0.31), (0, 0.681, 0.423)], [0.281, 0.246], 32)
 for i in range(44):
     a = i * 2 * pi / 44
@@ -574,41 +543,89 @@ for i in range(44):
 ball(dog, gold, (0, 0.53, 0.554), (0.074, 0.081, 0.025))
 ball(dog, "A75829", (0, 0.531, 0.576), (0.052, 0.061, 0.009))
 ball(dog, "5FFFFD", (0, 0.531, 0.587), (0.035, 0.042, 0.01))
-ball(neck, dark, (0, -0.146, 0.207), (0.197, 0.139, 0.208))
-# Dark mouth lining, a hinged lower jaw, and tiny rounded teeth on both jaws.
-ball(neck, "1B1826", (0, -0.2, 0.3), (0.13, 0.05, 0.1), 16)
-jaw = pivot("Jaw", (0, -0.2, 0.27), neck)
-ball(jaw, dark, (0, -0.035, 0.1), (0.12, 0.05, 0.11), 16)
-for x in (-0.036, 0, 0.036):
-    ball(neck, "FFF8F0", (x, -0.188, 0.385), (0.015, 0.02, 0.012), 8)
-    ball(jaw, "FFF8F0", (x, 0.004, 0.122), (0.014, 0.019, 0.011), 8)
+# A long bridge blends into two low, heavy folds of lip. The lower jaw
+# sits behind them, with the teeth inside the closed muzzle.
+form(neck, "494649", smooth_path([
+    (-0.275, 0.064, 0.041, 0, 0.412),
+    (-0.264, 0.103, 0.127, 0, 0.332),
+    (-0.212, 0.159, 0.186, 0, 0.29),
+    (-0.115, 0.158, 0.196, 0, 0.27),
+    (-0.028, 0.135, 0.163, 0, 0.237),
+    (0.064, 0.083, 0.089, 0, 0.199),
+    (0.095, 0.036, 0.043, 0, 0.185),
+]), 32)
+jaw = pivot("Jaw", (0, -0.195, 0.218), neck)
+teeth = pivot("BiteTeeth", (0, 0, 0), jaw)
+ball(jaw, "353236", (0, -0.063, 0.113), (0.14, 0.049, 0.127), 24)
+ball(jaw, "241D25", (0, -0.037, 0.126), (0.122, 0.031, 0.119))
+ball(jaw, "C36474", (0, -0.02, 0.139), (0.078, 0.021, 0.077))
+
+# Indent the nose surface so the rims catch light around the nostrils.
+nose = []
+for y, rx, rz, _, z in smooth_path([
+    (-0.177, 0.03, 0.028, 0, 0.453),
+    (-0.15, 0.088, 0.057, 0, 0.459),
+    (-0.097, 0.109, 0.064, 0, 0.453),
+    (-0.063, 0.086, 0.048, 0, 0.447),
+    (-0.055, 0.041, 0.023, 0, 0.44),
+], 6):
+    ring = []
+    for i in range(64):
+        a = i * pi / 32
+        x = rx * cos(a)
+        r2 = ((abs(x) - 0.046) / 0.024) ** 2 + ((y + 0.126) / 0.018) ** 2
+        inset = 0.028 * math.exp(-r2) if sin(a) > 0 else 0
+        ring.append((x, y, z + rz * sin(a) - inset))
+    nose.append(ring)
+surface(neck, "211F24", nose)
+curl(neck, "252125", [(0, -0.14, 0.516), (0, -0.175, 0.484),
+                      (0, -0.215, 0.464), (0, -0.251, 0.443)],
+     [0.003, 0.006, 0.005, 0.002])
 for s in [-1, 1]:
-    ball(neck, "42404D", (s * 0.087, -0.117, 0.309), (0.115, 0.115, 0.119))
-    ball(neck, "646277", (s * 0.127, 0.074, 0.211), (0.077, 0.044, 0.039))
-    dog_eye = pivot("DogEye" + str(s), (s * 0.129, 0.004, 0.247), neck)
-    dog_eye.rotation_euler.z = 0.38 * s
-    eye(dog_eye, 0, 0, 0, 0.046)
-    for i in range(3):
-        ball(
-            neck,
-            "252535",
-            (s * (0.078 + 0.027 * i), -0.151 + 0.027 * (i % 2), 0.422 - 0.005 * i),
-            (0.006,) * 3,
-            8,
-        )
-    ear = pivot("Ear" + str(s), (s * 0.22, 0.125, 0.007), neck)
-    curl(
-        ear,
-        dark,
-        [
-            (0, 0, 0),
-            (s * 0.074, -0.045, -0.022),
-            (s * 0.088, -0.202, -0.047),
-            (s * 0.062, -0.327, -0.091),
-        ],
-        [0.061, 0.113, 0.094, 0.018],
-    )
-    ear.scale = (0.92, 1.7, 1.14)
+    ball(neck, "0D0C11", (s * 0.046, -0.126, 0.488), (0.019, 0.013, 0.007))
+    ball(teeth, "EADFD3", (s * 0.017, -0.022, 0.224), (0.015, 0.019, 0.011), 12)
+    ball(teeth, "EADFD3", (s * 0.071, -0.012, 0.209), (0.016, 0.031, 0.015), 12)
+    form(neck, "454144", smooth_path([
+        (-0.304, 0.024, 0.028, s * 0.126, 0.358),
+        (-0.286, 0.081, 0.095, s * 0.098, 0.351),
+        (-0.232, 0.104, 0.152, s * 0.074, 0.326),
+        (-0.143, 0.105, 0.155, s * 0.078, 0.315),
+        (-0.082, 0.076, 0.116, s * 0.078, 0.294),
+        (-0.048, 0.036, 0.071, s * 0.061, 0.276),
+    ]), 24)
+    for x, y, z in [(0.074, -0.184, 0.465), (0.111, -0.197, 0.46), (0.09, -0.219, 0.464)]:
+        ball(neck, "29262C", (s * x, y, z), (0.004,) * 3, 8)
+
+    # Let the warm lower lid blink with the eye.
+    dog_eye = pivot("DogEye" + str(s), (s * 0.153, 0.041, 0.21), neck)
+    dog_eye.rotation_euler.z = 0.44 * s
+    ball(dog_eye, "34292C", (0, -0.008, 0), (0.057, 0.063, 0.024), 24)
+    ball(dog_eye, "AE646A", (0, -0.022, 0.004), (0.048, 0.041, 0.024), 24)
+    ball(dog_eye, "241C20", (0, 0.006, 0.012), (0.048, 0.046, 0.026), 24)
+    ball(dog_eye, "684333", (0, 0.003, 0.021), (0.041, 0.04, 0.021), 24)
+    ball(dog_eye, "171319", (0, 0.009, 0.027), (0.035, 0.034, 0.019), 24)
+    ball(dog_eye, "FFF8EB", (-0.014, 0.024, 0.043), (0.01,) * 3, 12)
+    ball(dog_eye, "FFDCAC", (0.018, -0.012, 0.041), (0.004,) * 3, 10)
+    curl(dog_eye, "433B3D", [
+        (-s * 0.052, -0.012, 0.019), (-s * 0.031, -0.057, 0.018),
+        (s * 0.026, -0.054, 0.015), (s * 0.053, -0.006, 0.013),
+    ], [0.004, 0.009, 0.008, 0.003])
+    curl(neck, fur, [
+        (s * 0.053, 0.087, 0.217), (s * 0.122, 0.097, 0.201),
+        (s * 0.187, 0.099, 0.161), (s * 0.234, 0.058, 0.11),
+    ], [0.008, 0.025, 0.022, 0.007])
+
+    # Thin folded ears hang close to the cheeks and taper to uneven tips.
+    ear = pivot("Ear" + str(s), (s * 0.207, 0.171, 0.02), neck)
+    form(ear, dark, smooth_path([
+        (-0.407 - s * 0.019, 0.009, 0.017, s * 0.091, 0.003),
+        (-0.377, 0.023, 0.064, s * 0.099, -0.022),
+        (-0.268, 0.041, 0.131, s * 0.118, -0.036),
+        (-0.129, 0.046, 0.147, s * 0.106, 0.008),
+        (-0.014, 0.049, 0.12, s * 0.073, 0.015),
+        (0.04, 0.043, 0.075, s * 0.033, 0.008),
+        (0.049, 0.019, 0.034, s * 0.024, 0),
+    ]), 24)
     for j in [-1, 1]:
         paw = pivot(
             ("Fore" if j == 1 else "Hind") + str(s), (s * 0.142, 0.589, j * 0.321), dog
@@ -626,12 +643,7 @@ for s in [-1, 1]:
         )
         ball(paw, fur, (0, -0.527, 0.03), (0.085, 0.065, 0.112))
         for i in [-1, 0, 1]:
-            ball(paw, "5D5C6D", (0.045 * i, -0.546, 0.091), (0.034, 0.041, 0.051), 12)
-for side in [-1, 1]:
-    ball(neck, "0A0B11", (side * 0.051, -0.074, 0.456), (0.021, 0.014, 0.012))
-ball(neck, "615E6E", (-0.013, -0.034, 0.454), (0.034, 0.008, 0.007))
-ball(neck, "171622", (0, -0.067, 0.416), (0.106, 0.069, 0.052))
-ball(neck, "FD7493", (0, -0.237, 0.345), (0.057, 0.059, 0.036))
+            ball(paw, "666060", (0.045 * i, -0.546, 0.091), (0.034, 0.041, 0.051), 12)
 # Anchor the short, round nub just beyond the sweater's back seam.
 tail = pivot("Tail", (0, 0.756, -0.456), dog)
 limb(

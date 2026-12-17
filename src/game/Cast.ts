@@ -39,10 +39,10 @@ function tint(o: T.Object3D, color: number, intensity: number) {
   });
 }
 
-// Where each hair mesh starts to move freely: [rigid radius, free radius, strength].
+// Where each hair mesh starts to move freely: [rigid distance, free distance, strength].
 const hairSpans: Record<string, [number, number, number]> = {
-  ManePaint: [0.12, 1.05, 1],
-  FringePaint: [0.42, 0.98, 0.6],
+  ManePaint: [0.32, 1.08, 1],
+  FringePaint: [0.34, 0.92, 0.6],
   DriftPaint: [0.15, 0.52, 0.8],
 };
 export function flowHair(o: T.Object3D, t: number, stream: number, rise: number, trail = 1) {
@@ -55,6 +55,7 @@ export function flowHair(o: T.Object3D, t: number, stream: number, rise: number,
 export function dress(model: T.Group, name: string) {
   const o = joint(model, name).clone();
   o.position.set(0, 0, 0);
+  if (name === "Hound") joint(o, "BiteTeeth").visible = false;
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -86,7 +87,7 @@ export function dress(model: T.Group, name: string) {
             "#include <begin_vertex>",
             `
           #include <begin_vertex>
-          float w = smoothstep(hairSpan.x, hairSpan.y, length(position)) * hairSpan.z;
+          float w = smoothstep(hairSpan.x, hairSpan.y, ${child.name === "DriftPaint" ? "length(position)" : "-position.y"}) * hairSpan.z;
           float ph = position.x * 7. + position.z * 4.;
           float wave = sin(hairTime * 2.4 - w * 5. + ph);
           // hairTrail runs from -1 to 1 after a turn: the drag starts on the
@@ -615,7 +616,6 @@ export class Cast {
       -0.22 * s.face,
       -0.049 * sin(t * 3),
     );
-    joint(hero, "Mane").rotation.x = 0.04 + 0.03 * sin(t * 6) + this.stream * 0.2 + Math.max(0, this.rise) * 0.22;
     // Ease the hair toward its target so dashes and stops ripple through it.
     const ease = 1 - Math.exp(-dt * 7);
     this.stream += (clamp(run + (dash ? 0.8 : 0) + push * 0.4, 0, 1.4) - this.stream) * ease;
@@ -723,7 +723,9 @@ export class Cast {
     const gape = clamp((lunge - 0.15) / 0.25, 0, 1);
     const wideOpen = gape * gape * (3 - 2 * gape) * (1 - clamp((lunge - 0.46) / 0.06, 0, 1));
     const chomping = lunge > 0.52 && lunge < 0.95 ? Math.max(0, sin(((lunge - 0.52) / 0.43) * 2 * PI * 1.5)) : 0;
-    joint(dog, "Jaw").rotation.x = 0.95 * Math.max(wideOpen, 0.85 * chomping) + 0.22 * bark;
+    const bite = Math.max(wideOpen, 0.85 * chomping);
+    joint(dog, "BiteTeeth").visible = bite > 0.25;
+    joint(dog, "Jaw").rotation.x = 0.95 * bite + 0.22 * bark;
     wag(dog, t, s.dog.face, lift);
     for (const side of [-1, 1]) {
       joint(dog, "Ear" + side).rotation.x =
