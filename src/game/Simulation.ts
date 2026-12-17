@@ -255,24 +255,21 @@ export class Simulation {
   get next() {
     return nextLedge(this.safe.platform);
   }
-  // The lowest point the camera shows. The renderer keeps this current.
-  // A ground platform's rock is solid from the side. Coming at it from outside, she stops at its
-  // face and cannot slip in under it. Rising from below still passes through to the top,
-  // so the spring pads and boughs keep their launches.
   private solids(priorX: number) {
-    const width = 0.36,
-      height = 1.78;
+    const width = 0.36;
     for (const p of terrain) {
-      // Boughs, springs and brittle branches are thin and stay passable from below.
-      if (p.feature) continue;
-      if (this.x < p.x - width - 0.6 || this.x > p.end + width + 0.6) continue;
-      const top = this.floor(p, clamp(this.x, p.x, p.end));
-      // Ground rock is a cliff that runs down out of sight, so its face is a wall all the way.
-      const bottom = -Infinity;
-      // Small steps up are still walkable; the face only stops her when she is well below the top.
-      if (this.y >= top - 0.3 || this.y + height <= bottom) continue;
-      const inside = (x: number) => x > p.x && x < p.end;
-      if (inside(priorX) || !inside(this.x)) continue;
+      // Thin branches and spring pads remain passable from below.
+      if (p.feature || this.x <= p.x || this.x >= p.end) continue;
+      if (priorX > p.x && priorX < p.end) continue;
+      const top = this.floor(p);
+      if (this.y >= top) continue;
+      // Finish a small step through normal landing logic. Rising jumps must clear the lip.
+      if (this.y >= top - 0.3) {
+        if (this.vy <= 0) return p;
+        // Keep upward momentum along the face without pushing her back mid-jump.
+        this.x = priorX <= p.x ? p.x : p.end;
+        return;
+      }
       const side = priorX <= p.x ? -1 : 1;
       this.x = side < 0 ? p.x - width : p.end + width;
       this.vx = 0;
@@ -732,7 +729,7 @@ export class Simulation {
         dt * (this.vy > 0 && !held && !this.rebound && this.kick <= 0 && this.flight <= 0 ? 55 : 26);
     const support = this.ground;
     this.y += dt * this.vy;
-    this.solids(priorX);
+    const stepUp = this.solids(priorX);
     this.ground = null;
     if (this.released && abs(this.x - this.released.x) > 2) this.released = null;
     if (this.nearby && this.lanternDistance(this.nearby) > lanternReach + 0.35) this.nearby = null;
@@ -762,7 +759,10 @@ export class Simulation {
       if (this.x < p.x - (p.joined ? 0 : 0.12) || this.x > p.end + (p.ramp ? 0 : 0.12)) continue;
       const top = this.floor(p);
       const walking =
-        support === p || (support?.ramp && support.end === p.x) || (p.ramp && p.end === support?.x);
+        stepUp === p ||
+        support === p ||
+        (support?.ramp && support.end === p.x) ||
+        (p.ramp && p.end === support?.x);
       if (
         this.vy > 0 ||
         (!walking && (priorY + 1e-7 < altitude(p, this.time - dt) + relief(p, priorX) || this.y > top)) ||

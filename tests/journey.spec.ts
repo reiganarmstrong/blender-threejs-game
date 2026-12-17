@@ -957,3 +957,35 @@ test("the hound resumes her running stride after a killing bite", () => {
   expect(game.dog.prey).toBeNull();
   expect(game.dog.pounce).toBeLessThanOrEqual(0);
 });
+
+test("a dash just below a cliff lip steps onto the surface from either side", () => {
+  const platform = course[1];
+  for (const dir of [1, -1]) {
+    const game = new Simulation();
+    const edge = dir === 1 ? platform.x : platform.end;
+    game.ground = null;
+    game.x = edge - dir * 0.15;
+    game.y = game.floor(platform, edge) - 0.15;
+    game.face = dir;
+    game.dash = 0.15;
+    game.step(dt, dir, false);
+    expect(game.ground).toBe(platform);
+    expect(game.y).toBeCloseTo(game.floor(platform), 6);
+  }
+});
+
+test("a rising jump stays outside the rock until it clears the lip", () => {
+  const game = new Simulation();
+  const platform = course[1];
+  game.ground = null;
+  game.x = platform.x - 0.02;
+  game.y = game.floor(platform, platform.x) - 0.2;
+  game.vx = 5.3;
+  game.vy = 6;
+  game.step(dt, 1, true);
+  expect(game.x).toBe(platform.x);
+  expect(game.vx).toBeGreaterThan(0);
+  expect(game.vy).toBeGreaterThan(0);
+  for (let i = 0; i < 65; i++) game.step(dt, 1, true);
+  expect(game.ground).toBe(platform);
+});
