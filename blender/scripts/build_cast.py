@@ -756,34 +756,6 @@ for guide in [True, False]:
     else:
         for side in [-1, 1]:
             ball(man, gold, (side * 0.34, -0.126, 0.051), (0.027, 0.04, 0.026))
-bug = pivot("Skitter", (2.63, 0, 0))
-ball(bug, "601F50", (0, 0.383, 0), (0.422, 0.345, 0.393))
-for i in range(11):
-    a = i * 2 * pi / 11
-    limb(
-        bug,
-        "CE385F",
-        [
-            (0.314 * cos(a), 0.399, 0.298 * sin(a)),
-            (0.554 * cos(a), 0.792 + 0.179 * cos(i * 2), 0.548 * sin(a)),
-        ],
-        [0.108, 0.001],
-        6,
-        False,
-    )
-lamp = pivot("Lantern", (2.62, 2.02, 0))
-ball(lamp, "FF773C", (0, 0, 0), (0.284, 0.319, 0.283))
-form(
-    lamp,
-    "FF386C",
-    [
-        (0.045, 0.525, 0.525, 0, 0),
-        (0.165, 0.509, 0.509, 0, 0),
-        (0.345, 0.337, 0.337, 0, 0),
-        (0.437, 0.048, 0.048, 0, 0),
-    ],
-)
-form(lamp, gold, [(0.043, 0.531, 0.531, 0, 0), (0.093, 0.53, 0.53, 0, 0)])
 tower = pivot("Sentinel", (4.13, 0, 0))
 # The sentinel faces local +Z. Keep the shell and the exposed seed at
 # opposite ends of the silhouette, even when seen nearly side-on.
@@ -955,46 +927,6 @@ for side in [-1, 1]:
             9,
         )
 
-for s in [-1, 1]:
-    for j in range(3):
-        # Tripod gait: the ankle folds under a raised knee on the return stroke.
-        key = str(s) + "_" + str(j)
-        hip = pivot("Coxa" + key, (s * 0.28, 0.29, (j - 1) * 0.18), bug)
-        knee_at = (s * 0.23, 0.052, (j - 1) * 0.12)
-        limb(hip, "A12C58", [(0, 0, 0), knee_at], [0.063, 0.047])
-        shin = pivot("Shin" + key, knee_at, hip)
-        ball(shin, "FF9154", (0, 0, 0), (0.054, 0.054, 0.054), 8)
-        curl(
-            shin,
-            "3E193F",
-            [(0, 0, 0), (s * 0.11, -0.14, 0), (s * 0.128, -0.34, 0.053)],
-            [0.049, 0.045, 0.016],
-            8,
-        )
-
-        # Separate tips let each arm trail the bell's contraction.
-        arm = pivot(
-            "Tendril" + key, (s * (0.088 + j * 0.133), 0.06, (j - 1) * 0.1), lamp
-        )
-        for k in range(3):
-            reach = 0.246 + 0.044 * cos(j * 2.1)
-            if k:
-                arm = pivot("Curl" + str(k) + "_" + key, (0, -reach, 0), arm)
-            limb(
-                arm,
-                ["FF793D", gold, "FFDA74"][k],
-                [(0, 0, 0), (0, -reach - 0.013, 0)],
-                [0.054 - 0.014 * k, 0.041 - 0.014 * k],
-                8,
-            )
-        ball(arm, "FFF0AC", (0, -reach, 0), (0.032, 0.048, 0.032), 8)
-    for p, x, y, z in [
-        (bug, 0.162, 0.413, 0.361),
-        (lamp, 0.111, -0.066, 0.253),
-    ]:
-        ball(p, "FFEC71", (s * x, y, z), (0.066, 0.097, 0.044))
-
-
 # A squat, spring-loaded tree frog with a leaf crest and sticky toes.
 frog = pivot("Leafback", (-3.24, 0, 0))
 ball(frog, "126356", (0, 0.35, -0.03), (0.43, 0.31, 0.48))
@@ -1050,75 +982,30 @@ for s in [-1, 1]:
             [0.057, 0.109, 0.001],
         )
 
-# Paired petal wings and eyespots distinguish a diving moth from a drifting lantern.
-moth = pivot("Orchid", (-3.19, 1.93, 0))
-ball(moth, "432052", (0, -0.066, 0), (0.158, 0.373, 0.16))
-ball(moth, "FFB650", (0, 0.14, 0.019), (0.215, 0.194, 0.19))
-for s in [-1, 1]:
-    ball(moth, ink, (s * 0.109, 0.16, 0.159), (0.072, 0.091, 0.052))
-    ball(moth, milk, (s * 0.119, 0.188, 0.21), (0.022, 0.023, 0.018), 8)
-    curl(
-        moth,
-        "FFE68A",
-        [(s * 0.064, 0.26, 0), (s * 0.137, 0.45, 0), (s * 0.296, 0.495, 0.08)],
-        [0.025, 0.016, 0.007],
-    )
-    ball(moth, gold, (s * 0.296, 0.495, 0.08), (0.041, 0.041, 0.041), 8)
-    wing = pivot("Petal" + str(s), (s * 0.107, 0.049, 0), moth)
-    for d in [-1, 1]:
-        a = 1 if d > 0 else 0.74
-        form(
-            wing,
-            "85348D" if d == 1 else "BB447E",
-            sorted(
-                [
-                    (d * y * a, rx * a, rz, x * s * a, 0)
-                    for y, x, rx, rz in [
-                        (-0.1, 0.124, 0.09, 0.01),
-                        (0.03, 0.291, 0.303, 0.066),
-                        (0.219, 0.457, 0.317, 0.077),
-                        (0.388, 0.566, 0.234, 0.048),
-                        (0.509, 0.735, 0.019, 0.009),
-                    ]
-                ]
-            ),
-            14,
-        )
-        for j, (c, r) in enumerate(
-            [("FF9B61", 0.139), ("49164F", 0.099), ("FFEB97", 0.049)]
-        ):
-            ball(
-                wing,
-                c,
-                (s * 0.515 * a, d * 0.216 * a, 0.073 + 0.014 * j),
-                (r * a, r * a, 0.019),
-                12,
-            )
-    curl(
-        wing,
-        "FFB65E",
-        [(0, 0, 0.03), (s * 0.256, 0.228, 0.057), (s * 0.734, 0.502, 0.01)],
-        [0.036, 0.027, 0.008],
-    )
-    curl(
-        wing,
-        "F55388",
-        [(s * 0.253, -0.14, 0), (s * 0.41, -0.381, 0), (s * 0.331, -0.644, 0)],
-        [0.092, 0.06, 0.004],
-    )
+# The element carriers live in their own module beside the elemental gear.
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parent))
+import elemental_foes
 
-for obj, (verts, faces, colors, shading) in parts.items():
-    mesh = bpy.data.meshes.new(obj.name + "Mesh")
-    mesh.from_pydata(verts, [], faces)
-    attr = mesh.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
-    for v, c in zip(attr.data, colors):
-        v.color = c
-    for f, smooth in zip(mesh.polygons, shading):
-        f.use_smooth = smooth
-    child = bpy.data.objects.new(obj.name + "Paint", mesh)
-    bpy.context.collection.objects.link(child)
-    child.parent = obj
+elemental_foes.build(pivot, ball, limb, curl, surface)
 
+
+def finish_meshes(objects):
+    for obj, (verts, faces, colors, shading) in objects.items():
+        mesh = bpy.data.meshes.new(obj.name + "Mesh")
+        mesh.from_pydata(verts, [], faces)
+        attr = mesh.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+        for v, c in zip(attr.data, colors):
+            v.color = c
+        for f, smooth in zip(mesh.polygons, shading):
+            f.use_smooth = smooth
+        child = bpy.data.objects.new(obj.name + "Paint", mesh)
+        bpy.context.collection.objects.link(child)
+        child.parent = obj
+
+
+finish_meshes(parts)
 out = Path(__file__).resolve().parents[2] / "public/assets/models/cast.glb"
 bpy.ops.export_scene.gltf(
     filepath=str(out),
@@ -1128,3 +1015,17 @@ bpy.ops.export_scene.gltf(
     export_vertex_color="ACTIVE",
     export_all_vertex_colors=True,
 )
+
+# Export the alternate bind-pose meshes separately for studio inspection.
+from elemental_forms import build
+
+base_parts = set(parts)
+forms = build(parts, dog, pivot, ball, limb, curl, surface)
+finish_meshes({obj: data for obj, data in parts.items() if obj not in base_parts})
+bpy.ops.object.select_all(action="DESELECT")
+for root in forms:
+    for obj in [root, *root.children_recursive]:
+        obj.select_set(True)
+bpy.ops.export_scene.gltf(filepath=str(out.with_name("forms.glb")), export_format="GLB",
+    use_selection=True, export_yup=True, export_apply=True,
+    export_vertex_color="ACTIVE", export_all_vertex_colors=True)

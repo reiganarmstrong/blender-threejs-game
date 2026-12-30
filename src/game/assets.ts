@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
-const gltfLoader = new GLTFLoader();
+// The larger models arrive packed by scripts/pack-models.mjs.
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 export interface LoadedModel {
   scene: THREE.Group;

@@ -1,12 +1,24 @@
+import { Forms } from "./Forms";
 import { grade, connectedGround, species, hitCenter, windup as warningTime, strikeTime } from "./level";
 import * as T from "three";
+import { bob as flowerAt, handHeight } from "./SetPieces";
 import { addAt, glow, solid } from "./World";
 import { Cleave } from "./Cleave";
-import { castTime, chargeTime, clamp, howlRadius, windTime, type Effect, type Enemy, type Simulation } from "./Simulation";
+import { Blaze } from "./Blaze";
+import { Shield } from "./Shield";
+import { DashWake } from "./DashWake";
+import { DawnPoses } from "./DawnPoses";
+import { Radiance, repaint } from "./Radiance";
+import { FoeSpirit } from "./FoeMotion";
+import { noise } from "./ElementNoise";
+import { LeafWings, wingbeat } from "./Boons";
+import { affinity, guardClosed, iceTime, palette, type Element, castTime, chargeTime, clamp, howlRadius, shotFade, type Effect, type Enemy, type Simulation } from "./Simulation";
 const { sin, cos, PI, abs } = Math;
 const diamond = new T.OctahedronGeometry();
 const orb = new T.SphereGeometry(1, 12, 8);
 const violet = 0xb270ff;
+// Riddles and boons throw their own sparks.
+const quiet = /^(note|discord|solve|turn|melt|boil|fade|snip|press|release|petals|regrow|wing|falter|inhale|mane|knock|growl|gift|radiance|ready|loom|sweep|stir|thorns|orb|hurl|splash|burst|blossom|parry|rescue|clash|push|gather|leap|sever|moths|plop|sniff|lick|sprout|beam|attune|arrive|eyes|assemble|wake|reveal|win|cast|sink|stain|erupt|icicle|shroud)/;
 const ring = new T.RingGeometry(0.974, 1, 64);
 const shadow = new T.PlaneGeometry(1, 1);
 const shadowMaterial = new T.ShaderMaterial({
@@ -21,6 +33,47 @@ const shadowMaterial = new T.ShaderMaterial({
     #include <colorspace_fragment>
   }`,
 });
+// A six-sided crystal that closes over the girl. Each tap on a button opens the cracks.
+const iceShape = new T.LatheGeometry(
+  [[0, -0.12], [0.62, -0.08], [0.74, 0.5], [0.6, 1.62], [0.3, 2.14], [0, 2.42]].map(([x, y]) => new T.Vector2(x, y)),
+  6,
+).toNonIndexed();
+iceShape.computeVertexNormals();
+function iceBlock() {
+  const mesh = new T.Mesh(
+    iceShape,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { cracks: { value: 0 } },
+      vertexShader: `
+        varying vec3 n, q;
+        void main() {
+          q = position;
+          n = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec3 n, q;
+        uniform float cracks;
+        ${noise}
+        void main() {
+          float rim = pow(1. - abs(normalize(n).z), 1.5);
+          float line = 1. - smoothstep(0., .012 + .05 * cracks, abs(vnoise(q * 4.6) - .5));
+          float bloom = vnoise(q * 11.);
+          vec3 col = mix(vec3(.04, .3, .92), vec3(.82, 1., 1.), clamp(rim + line * cracks + bloom * .25, 0., 1.));
+          gl_FragColor = vec4(col, .38 + rim * .62 + line * (.2 + .8 * cracks) + bloom * .12);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  mesh.visible = false;
+  return mesh;
+}
+const partingTime = 0.55;
+const forward = new T.Vector3(0, 0, 1);
+const tiltAbout = new T.Quaternion();
+const firstLight = new T.Color(0xff9c62);
 const mint = 0x6cfff2,
   gold = 0xffd23a,
   orange = 0xff643e;
@@ -195,7 +248,7 @@ function animateCreature(o: T.Object3D, f: Enemy) {
   o.scale.set(1, 1, 1);
   if (kind === 0) {
     o.rotation.z += slope + sin(f.stride) * 0.044 - f.heading * 0.09 * kick;
-    o.scale.y = 1 + 0.048 * sin(phase) + 0.042 * sin(2 * f.stride) - coil * 0.23;
+    o.scale.set(1.16, 1.16 * (1 + 0.048 * sin(phase) + 0.042 * sin(2 * f.stride) - coil * 0.2), 1.16);
     for (const side of [-1, 1])
       for (let j = 0; j < 3; j++) {
         // Each tripod has two planted feet on one side, one on the other.
@@ -210,11 +263,21 @@ function animateCreature(o: T.Object3D, f: Enemy) {
           -side * (lift * 0.61 + coil * 0.23),
         );
       }
+    // The torch rears back over the shell, then whips forward into the charge.
+    joint(o, "Stinger").rotation.set(
+      -0.1 + 0.09 * sin(phase * 1.3) - 0.5 * coil + 0.75 * kick,
+      0,
+      0.13 * sin(phase * 0.9) - 0.1 * sin(f.stride),
+    );
   } else if (kind === 1) {
     const pump = Math.cos(phase);
     const bell = 1 - pump * 0.138 + 0.16 * coil;
     o.scale.set(bell, 1 + 0.138 * pump - 0.15 * coil, bell);
     o.rotation.z += 0.13 * sin(phase * 0.43) + 0.16 * kick * f.face;
+    // Its loose crystals close in while it draws breath and fly wide on release.
+    const halo = joint(o, "LivingHalo");
+    halo.rotation.set(0.16 * sin(phase * 0.5), phase * 0.33 + 2.6 * coil, 0.12 * Math.cos(phase * 0.4));
+    halo.scale.setScalar(1 - 0.3 * coil + 0.42 * kick);
     for (const side of [-1, 1])
       for (let j = 0; j < 3; j++) {
         const key = side + "_" + j;
@@ -270,6 +333,7 @@ function animateCreature(o: T.Object3D, f: Enemy) {
     }
   } else {
     const stroke = sin(phase * 4.13);
+    joint(o, "LivingTail").rotation.set(0.24 * sin(phase * 1.7) - 0.7 * kick, 0, 0.2 * sin(phase * 1.2) + 0.3 * f.face * kick);
     o.rotation.z += -f.face * 0.64 * sin(2 * PI * u) + 0.096 * sin(phase);
     for (const d of [-1, 1]) {
       joint(o, "Petal" + d).rotation.set(
@@ -289,11 +353,23 @@ export class Cast {
   private rise = 0;
   private hairTrail = 1;
   private hairFace = 1;
+  // How far she has settled into hanging from a vine, or into floating on the wind.
+  private hanging = 0;
+  private floating = 0;
+  private vineAngle = 0;
+  private vineSwing = 0;
   private bodyFace = 1;
   private trails: T.Object3D[] = [];
-  private boss: T.Object3D;
-  private gems: { gem: T.Mesh<T.OctahedronGeometry, T.MeshStandardMaterial>; halo: T.Sprite; trail: T.Mesh[] }[] = [];
-  private face = { brow: 0, mouthX: 1, mouthY: 1, eye: 1 };
+  private sit = 0;
+  private dogFace = 1;
+  private dogWings = new LeafWings(0.42, 0.86, 0.25);
+  private flown = -99;
+  private flies = false; // He was at her side when the wings opened.
+  private posted = 0; // 1 while he keeps a paw stone, out in front where she never hides him
+  private tired = 0; // Eases from 0 when she is well to 1 on her last heart.
+  private sweat = [0, 1].map(() => solid(orb, 0xb4f0ff));
+  private puffs = [0, 1].map(() => glow(0xdcecff, 0.3, 0));
+  private gaze = 0; // How far they have turned toward the World Tree.
   private wisp = solid(orb, 0xf2ffcd);
   private light = new T.PointLight(mint, 2, 3);
   private shadows = [0, 1].map(() => new T.Mesh(shadow, shadowMaterial));
@@ -311,14 +387,20 @@ export class Cast {
     expand: boolean;
     depth: number;
   }[] = [];
+  private spirits: (FoeSpirit | null)[];
+  // When each creature on screen was last alive, so a defeated one can come apart.
+  private alive = new WeakMap<Enemy, number>();
+  private wake = new DashWake();
+  private blaze = new Blaze();
+  private ice = iceBlock();
   private cleave = new Cleave();
   private charge = glow(violet, 1);
   private bond = new T.Group();
   private trail = solid(new T.BufferGeometry(), 0xffde84);
-  private marker = solid(ring, orange);
   constructor(
     private scene: T.Scene,
     model: T.Group,
+    forms: T.Group,
     simulation: Simulation,
   ) {
     function actor(name: string) {
@@ -336,7 +418,7 @@ export class Cast {
     this.trail.material.depthWrite = false;
     this.trail.material.blending = T.AdditiveBlending;
     this.trail.frustumCulled = false;
-    scene.add(this.trail, this.bond, this.cleave, this.charge);
+    scene.add(this.trail, this.bond, this.cleave, this.charge, this.dogWings, this.wake, this.blaze, this.ice, ...this.puffs);
     for (let i = 0; i < 20; i++) {
       const spark = solid(diamond, i % 3 ? mint : 0xffed91);
       if (i % 4 === 0) spark.add(glow(mint, 11));
@@ -344,8 +426,8 @@ export class Cast {
     }
     this.heroine = actor("Wanderer");
     this.dog = actor("Hound");
+    this.paint = repaint(this.heroine, this.dog);
     this.guide = actor("Guide");
-    this.boss = actor("Crownless");
     for (let i = 0; i < 3; i++) {
       const ghost = this.dog.clone();
       const material = new T.MeshBasicMaterial({
@@ -361,31 +443,57 @@ export class Cast {
       this.trails.push(ghost);
       scene.add(ghost);
     }
+    this.forms = new Forms(forms, this.dog, joint(this.heroine, "Stick"), this.trails);
+    joint(this.heroine, "Head").add(...this.sweat);
+    this.poses = new DawnPoses(this.heroine, this.dog);
     tint(this.guide, 0x24eaca, 0.28);
     this.guide.add(glow(mint, 2.5, 0.51));
-    this.boss.scale.setScalar(3.45);
-    for (const side of [-1, 1]) addAt(this.boss, glow(orange, 0.34), 0.137 * side, -0.02, 0.312);
+    this.spirits = [];
     this.enemies = simulation.foes.map((f) => {
       const o = actor(species[f.kind]);
+      const element = affinity[f.kind];
+      this.spirits.push(element && new FoeSpirit(o, element));
       if (f.kind === 2) {
         const seed = joint(o, "Seed");
         addAt(seed, glow(0xff501a, 1.96, 0.96), 0, 0, -0.22);
         for (const side of [-1, 1]) addAt(seed, glow(0xffad32, 1.16, 0.85), side * 0.334, 0.02, -0.205);
       }
-      addAt(o, glow(orange, 2.76), 0, f.kind === 1 || f.kind === 4 ? 0 : 0.56, 0.45);
-      const bar = solid(new T.PlaneGeometry(1, 0.068), 0xff8c67);
-      addAt(o, bar, 0, [1.21, 0.81, 2.76, 1.25, 0.86][f.kind], 0.35);
+      if (f.kind === 3) {
+        const shield = new Shield("leaf");
+        shield.position.y = 0.46;
+        shield.size.set(0.92, 0.8, 0.9);
+        o.add(shield);
+      } else if (f.kind === 4) {
+        const shield = new Shield("storm");
+        shield.size.set(1.34, 1.2, 0.95);
+        o.add(shield);
+      }
+      addAt(o, glow(element ? palette[element] : orange, element ? 3.6 : 2.76), 0, f.kind === 1 || f.kind === 4 ? 0 : 0.56, element ? -0.5 : 0.45);
       return o;
     });
     this.wisp.scale.set(0.096, 0.142, 0.1);
     this.wisp.add(glow(mint, 16));
-    scene.add(this.marker, this.wisp, this.light, ...this.shadows);
+    scene.add(this.wisp, this.light, ...this.shadows);
     this.shadows.forEach((o) => {
       o.rotation.x = -PI / 2;
       o.scale.set(1.54, 0.73, 1);
     });
   }
-  burst(event: Effect, x: number, y: number) {
+  private forms: Forms;
+  private radiance?: Radiance;
+  private paint: ReturnType<typeof repaint>;
+  private poses: DawnPoses;
+  // The dawn form grows on the pair already on stage. Call once, before the first draw.
+  radiate(model: T.Group) {
+    this.radiance = new Radiance(model, this.heroine, this.dog, this.paint);
+    this.scene.add(this.radiance);
+    return this.radiance;
+  }
+  spares(): T.Object3D[] {
+    return this.forms.spares();
+  }
+  burst(event: Effect, x: number, y: number, element: Element | null) {
+    if (event === "Frost" || event === "Ember" || event === "Volt") return;
     if (
       event === "slam" ||
       event === "attack" ||
@@ -395,19 +503,26 @@ export class Cast {
       event === "land" ||
       event === "spit" ||
       event === "swoop" ||
-      event === "crack"
+      event === "crack" ||
+      quiet.test(event)
     )
       return;
-    const color =
+    const color = element && (event === "howl" || event === "bite") ? palette[element] :
       event === "howl"
         ? gold
+        : event === "ignite"
+        ? palette.Ember
+        : event === "chill"
+        ? palette.Frost
+        : event === "zap"
+        ? palette.Volt
         : event === "block"
         ? 0x98eeff
         : event === "catch" || event === "launch"
           ? 0xffc54c
           : event === "hurt" || event === "drop"
             ? orange
-            : event === "bloom" || event === "hit" || event === "break" || event === "win"
+            : event === "bloom" || event === "heartwood" || event === "hit" || event === "break"
               ? 0xffcf69
               : mint;
     // Let the hound silhouette against the sparks when a hit lands beside him.
@@ -421,17 +536,15 @@ export class Cast {
           ? 0.34
           : event === "howl"
             ? howlRadius + 0.3
-            : event === "win"
-              ? 8
-              : 1.19;
+            : 1.19;
     const count =
-      event === "howl" ? 40 : nearDog ? 8 : event === "win" ? 96 : event === "save" || event === "break" ? 32 : 10;
+      event === "howl" ? 40 : nearDog ? 8 : event === "save" || event === "break" ? 32 : 10;
     if (event === "howl") {
       // A bright core ring and a trailing shell race outward together, then the
       // grit flies out past the shockwave to the full hit radius.
       for (const [delay, scale, life, tint] of [
         [0, howlRadius + 0.3, 0.62, 0xfff2a8],
-        [0.05, (howlRadius + 0.3) * 0.72, 0.5, gold],
+        [0.05, (howlRadius + 0.3) * 0.72, 0.5, element ? palette[element] : gold],
       ] as const) {
         const mesh = solid(ring, tint);
         mesh.material.transparent = true;
@@ -454,13 +567,12 @@ export class Cast {
         mesh,
         time: 0,
         life:
-          (event === "howl" ? (i ? 0.46 + 0.07 * (i % 7) : 0.45) : i ? 0.24 + 0.075 * (i % 7) : 0.45) *
-          (event === "win" ? 3 : 1),
+          event === "howl" ? (i ? 0.46 + 0.07 * (i % 7) : 0.45) : i ? 0.24 + 0.075 * (i % 7) : 0.45,
         x,
         y,
         vx: i ? cos(angle) * speed : 0,
         vy: i ? sin(angle) * speed + 1 : 0,
-        size: i ? (0.043 + 0.012 * (i % 4)) * (event === "win" ? 2.15 : 1) : size,
+        size: i ? 0.043 + 0.012 * (i % 4) : size,
         expand: !i,
         depth: nearDog ? this.dog.position.z - 0.4 : 0.87,
       });
@@ -473,90 +585,53 @@ export class Cast {
       f.mesh.material.dispose();
     }
     this.fx = [];
+    this.radiance?.empty();
+    this.sit = this.posted = this.gaze = this.tired = 0;
   }
-  // Faceted amber crystals: they orbit point-out, shudder and turn toward the
-  // girl while winding up, then spin along their flight with a fading trail.
-  private drawShards(s: Simulation, t: number) {
-    const b = s.boss,
-      list = s.fighting && !s.won ? b.shards : [];
-    while (this.gems.length < list.length) {
-      const gem = new T.Mesh(
-        diamond,
-        new T.MeshStandardMaterial({ color: 0xffc057, emissive: 0xff8a1e, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.1, flatShading: true }),
-      );
-      const halo = glow(0xffa53a, 1.5, 0.55);
-      gem.add(halo);
-      const trail = [0, 1, 2, 3].map((i) => {
-        const ghost = new T.Mesh(
-          diamond,
-          new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.32 - i * 0.07, blending: T.AdditiveBlending, depthWrite: false }),
-        );
-        this.scene.add(ghost);
-        return ghost;
-      });
-      this.scene.add(gem);
-      this.gems.push({ gem, halo, trail });
-    }
-    const chestY = s.y + 0.9;
-    this.gems.forEach(({ gem, halo, trail }, i) => {
-      const p = list[i];
-      gem.visible = !!p;
-      trail.forEach((g) => (g.visible = !!p && p.state === "fly"));
-      if (!p) return;
-      const grow = p.grow * p.grow * (3 - 2 * p.grow);
-      let x = p.x,
-        y = p.y,
-        angle = Math.atan2(p.y - b.y, p.x - b.x) - PI / 2,
-        stretch = 1,
-        heat = 0.6;
-      if (p.state === "wind") {
-        const k = clamp(p.t / windTime, 0, 1);
-        x += sin(t * 61 + i) * 0.05 * k;
-        y += sin(t * 47 + i * 2) * 0.05 * k;
-        const aim = Math.atan2(chestY - p.y, s.x - p.x) - PI / 2;
-        angle += ((((aim - angle + PI) % (2 * PI)) + 2 * PI) % (2 * PI) - PI) * k;
-        stretch = 1 + 0.3 * k;
-        heat = 0.6 + 2.2 * k;
-      } else if (p.state === "fly") {
-        angle = Math.atan2(p.vy, p.vx) - PI / 2;
-        stretch = 1.45;
-        heat = 2.4;
-        trail.forEach((g, j) => {
-          const back = (j + 1) * 0.045;
-          g.position.set(p.x - p.vx * back, p.y - p.vy * back, 0.5);
-          g.rotation.set(0, 0, angle);
-          g.scale.set(0.15 * (1 - j * 0.18), 0.45 * (1 - j * 0.12), 0.15);
-        });
-      }
-      gem.position.set(x, y, 0.55);
-      gem.rotation.set(0, p.state === "fly" ? t * 18 : t * 2.2 + p.slot, angle, "ZYX");
-      gem.scale.set(0.2 * grow, 0.42 * grow * stretch, 0.2 * grow);
-      gem.material.emissiveIntensity = heat;
-      halo.material.opacity = 0.35 + 0.18 * heat;
-    });
-  }
-  // The boss's face: a smug default, a frown when struck, a sneer as he
-  // throws, a wince when a shard breaks and alarm while he is exposed.
-  private emote(s: Simulation, dt: number) {
-    const b = s.boss;
-    const goal =
-      b.hurt > 0
-        ? { brow: 0.48, mouthX: 1.1, mouthY: -1.5, eye: 0.5 }
-        : b.exposed > 0
-          ? { brow: -0.42, mouthX: 0.75, mouthY: -1.1, eye: 1.25 }
-          : b.wince > 0
-            ? { brow: -0.28, mouthX: 0.9, mouthY: -0.7, eye: 0.7 }
-            : b.grin > 0 || b.shards.some((p) => p.state === "wind")
-              ? { brow: 0.34, mouthX: 1.45, mouthY: 1.9, eye: 0.8 }
-              : { brow: 0.14, mouthX: 1, mouthY: 1, eye: 1 };
-    const k = 1 - Math.exp(-dt * 18);
-    const f = this.face;
-    for (const key of ["brow", "mouthX", "mouthY", "eye"] as const) f[key] += (goal[key] - f[key]) * k;
+  private breath = 0;
+  private lungs = 0; // How far through a breath she is, 0 to 1. Kept as a running count, so her pace can change smoothly.
+  private slump = 0;
+  // Low on hearts she stoops, hangs her head, blinks slowly and pants. Every move still snaps to full strength:
+  // `free` drops to 0 while a pose of its own needs her body.
+  private tire(s: Simulation, t: number, dt: number, run: number, free: number) {
+    this.tired += (s.weary / 2 - this.tired) * (1 - Math.exp(-dt * 3));
+    // Moves shed the slump at once and it settles back slowly afterwards.
+    const goal = free * (s.ground ? 1 - 0.55 * Math.min(1, run) : 0.25);
+    this.slump += (goal - this.slump) * (1 - Math.exp(-dt * (goal < this.slump ? 16 : 5)));
+    const hero = this.heroine,
+      k = this.tired * this.slump;
+    // Two breaths in the time the heart takes to beat three times. In quickly, out slowly.
+    const phase = (this.lungs = (this.lungs + dt * (0.62 + 0.3 * this.tired)) % 1);
+    this.breath = phase < 0.36 ? sin((PI / 2) * (phase / 0.36)) : 0.5 + 0.5 * cos((PI * (phase - 0.36)) / 0.64);
+    const breath = this.breath;
+    hero.rotation.x += k * (0.34 - 0.1 * breath);
+    hero.scale.y *= 1 - k * (0.05 - 0.06 * breath);
+    hero.scale.x *= 1 + k * 0.02 * breath;
+    const head = joint(hero, "Head").rotation;
+    head.x += k * (0.3 - 0.2 * breath);
+    head.z += k * 0.07 * sin(t * 0.9);
+    // Heavy lids, and a flush on her cheeks.
     for (const side of [-1, 1]) {
-      joint(this.boss, "CrownlessBrow" + side).rotation.z = side * f.brow;
-      joint(this.boss, "CrownlessEye" + side).scale.y = f.eye;
+      joint(hero, "Lash" + side).scale.y *= 1 - 0.46 * this.tired;
+      joint(hero, "Blush" + side).scale.setScalar(1 + 0.45 * this.tired);
     }
-    joint(this.boss, "CrownlessMouth").scale.set(f.mouthX, f.mouthY, 1);
+    // Each breath out leaves a small cloud.
+    const out = clamp((phase - 0.36) / 0.6, 0, 1);
+    this.puffs.forEach((puff, i) => {
+      const age = clamp(out * 1.25 - i * 0.25, 0, 1);
+      puff.material.opacity = 0.5 * clamp(this.tired * 2 - 0.6, 0, 1) * free * sin(PI * age);
+      puff.visible = puff.material.opacity > 0.01;
+      puff.position.set(s.x + this.bodyFace * (0.42 + 0.42 * age + i * 0.07), s.y + 1.24 + 0.2 * age, 0.35);
+      puff.scale.setScalar(0.2 + 0.36 * age);
+    });
+    // Beads of sweat roll down the cheek she shows us.
+    this.sweat.forEach((bead, i) => {
+      const age = (t * 0.55 + i * 0.5) % 1;
+      const size = clamp(this.tired * 2 - i, 0, 1) * sin(PI * age) ** 0.5;
+      bead.visible = size > 0.02;
+      bead.scale.set(0.026, 0.042, 0.02).multiplyScalar(size);
+      bead.position.set(-Math.sign(this.bodyFace || 1) * (0.255 - i * 0.05), 0.09 - 0.26 * age * age, 0.262 + i * 0.03);
+    });
   }
   draw(s: Simulation, t: number, dt: number) {
     const run = abs(s.vx) / 5.3,
@@ -576,11 +651,21 @@ export class Cast {
       ? T.MathUtils.smoothstep(age, 0.15, chargeTime) * (1 - T.MathUtils.smoothstep(age, 0.35, castTime))
       : 0;
     const bark = slash ? Math.sin(PI * clamp((age - 0.055) / 0.29, 0, 1)) : 0;
-    this.cleave.update(s.wave);
+    this.forms.update(s, t, Math.max(windup, pulse, sin(PI * clamp(s.dog.pounce / 0.48, 0, 1))));
+    const infused = s.element ? palette[s.element] : 0;
+    const dawn = s.finale.light;
+    this.trail.material.color.setHex(infused || (dawn > 0.5 ? 0xffb072 : 0xffde84));
+    this.charge.material.color.setHex(infused || violet);
+    if (this.radiance?.lit) this.radiance.tip(this.forms.tip);
+    this.cleave.update(s.wave, dawn);
+    this.wake.update(s, t);
+    this.blaze.update(s, t);
     const snap = sin(PI * clamp(s.dog.pounce / 0.48, 0, 1));
     const dogRun = clamp(abs(s.dog.speed) / 5.3, 0, 1);
-    const bound = jump || s.dog.pounce > 0 || (casting && s.howling);
-    const pitch = (x: number) => (s.ground ? Math.atan(grade(connectedGround(s.ground, x), x)) : 0);
+    const post = !!s.dog.stay && !(casting && s.howling);
+    const bound = !post && (jump || s.dog.pounce > 0 || (casting && s.howling));
+    const pitch = (x: number, on = s.ground) => (on ? Math.atan(grade(connectedGround(on, x), x)) : 0);
+    const hisGround = post ? s.dog.stay!.home : s.ground;
     const hero = this.heroine,
       dog = this.dog;
     blink(hero, dog, t);
@@ -588,7 +673,7 @@ export class Cast {
     const push = s.boost > 0 ? sin(PI * (1 - s.boost / 0.46) ** 0.72) : 0;
     const settle = sin(PI * clamp(s.landing / 0.19, 0, 1));
     const gather =
-      jump && s.double && !dash && !s.caught && !s.wall ? 1 - T.MathUtils.smoothstep(abs(s.vy), 0, 6) : 0;
+      jump && s.pup && !dash && !s.caught && !s.wall ? 1 - T.MathUtils.smoothstep(abs(s.vy), 0, 6) : 0;
     const crouch = 0.09 * settle + 0.07 * gather + 0.065 * raise;
     hero.scale.set(1 + crouch * 0.46, 1 - crouch + 0.026 * push, 1);
     // Turn through a three-quarter view over a few frames instead of snapping.
@@ -603,23 +688,49 @@ export class Cast {
         : jump
           ? -0.13 * lift + 0.17 * gather - 0.09 * push
           : settle * 0.16 + run * 0.091 + windup * 0.09 - pitch(s.x) * s.face * 0.27,
-      this.bodyFace * (0.86 + run * 0.34 + windup * 0.44 + extend * 0.43 - raise * 0.24),
+      this.bodyFace * (0.86 + run * 0.34 + windup * 0.44 + extend * 0.43 - raise * 0.24 + (infused && s.howling ? pulse * 0.42 : 0)),
       0,
       "YXZ",
     );
     hero.rotation.x += 0.16 * extend - 0.11 * raise;
+    this.gaze += (+s.resting - this.gaze) * (1 - Math.exp(-dt * 2.6));
+    const gaze = this.gaze;
+    hero.rotation.y += gaze * this.bodyFace * 1.6;
+    hero.scale.y += 0.011 * gaze * sin(t * 1.9);
     // Recoil: thrown back on her heels while a hit carries her away.
     const recoil = clamp(s.stagger / 0.34, 0, 1);
     hero.rotation.x -= 0.5 * recoil * recoil;
+    const { hanging: vine, gust } = s.pieces;
+    const toward = (now: number, goal: number, rate: number) => now + (goal - now) * (1 - Math.exp(-dt * rate));
+    this.hanging = toward(this.hanging, vine ? 1 : 0, vine ? 20 : 9);
+    this.floating = toward(this.floating, gust && !vine && !dash ? 1 : 0, gust ? 7 : 5);
+    const grip = this.hanging,
+      drift = this.floating * (1 - grip);
+    if (vine) {
+      const at = flowerAt(vine, s.time);
+      this.vineAngle = at.angle;
+      this.vineSwing = toward(this.vineSwing, vine.amp * vine.speed * cos(vine.speed * s.time + vine.phase), 9);
+    } else this.vineSwing = toward(this.vineSwing, 0, 6);
+    if (grip > 0.004 || drift > 0.004) {
+      // Swing the whole body about her hands, a little behind the vine.
+      const lean = grip * (this.vineAngle * 0.8 - this.vineSwing * 0.13) + drift * 0.07 * sin(t * 1.7);
+      hero.rotation.x *= 1 - 0.8 * grip;
+      hero.rotation.x -= drift * (0.16 + 0.05 * sin(t * 2.1));
+      hero.quaternion.premultiply(tiltAbout.setFromAxisAngle(forward, lean));
+      if (vine) hero.position.set(s.x + sin(lean) * handHeight * grip, s.y + handHeight * (1 - cos(lean)) * grip, 0);
+      // Hanging at arm's length, her beret clears the flower.
+      hero.position.y += drift * 0.07 * sin(t * 2.6) - 0.42 * grip;
+    }
     joint(hero, "Head").rotation.set(
-      0.055 * sin(t * 3) - lift * 0.093 + settle * 0.092,
-      -0.22 * s.face,
+      0.055 * sin(t * 3) - 0.2 * gaze - lift * 0.093 + settle * 0.092 - 0.24 * grip - 0.12 * drift,
+      -0.22 * s.face * (1 - gaze),
       -0.049 * sin(t * 3),
     );
+    this.tire(s, t, dt, run, 1 - Math.max(windup, grip, drift, gaze, +casting, +dash, recoil));
     // Ease the hair toward its target so dashes and stops ripple through it.
     const ease = 1 - Math.exp(-dt * 7);
     this.stream += (clamp(run + (dash ? 0.8 : 0) + push * 0.4, 0, 1.4) - this.stream) * ease;
-    this.rise += (clamp(-lift, -0.35, 1) - this.rise) * ease;
+    this.rise += (Math.max(clamp(-lift, -0.35, 1) * (1 - grip), 0.62 * drift + 0.12 * drift * sin(t * 3.1)) - this.rise) * ease;
     // The hair's own facing lags the body's, so after the body passes
     // front-on the drag is still on the old side and swings round.
     this.hairFace += (s.face - this.hairFace) * (1 - Math.exp(-dt * 4.5));
@@ -636,14 +747,30 @@ export class Cast {
         ? 0.34 + 0.28 * lift + 0.34 * gather - 0.17 * push
         : Math.max(0, side * stride * 0.56) - pitch(s.x) * s.face * 0.73;
     }
+    if (grip > 0.004 || drift > 0.004) {
+      // On a vine the legs trail the swing and tuck at the turn. On the wind they paddle softly.
+      const along = this.vineSwing * Math.sign(this.bodyFace || 1);
+      for (const [side, name] of [[1, "Near"], [-1, "Far"]] as const) {
+        const leg = joint(hero, name + "Leg").rotation,
+          boot = joint(hero, name + "Boot").rotation;
+        leg.x = leg.x * (1 - grip - drift) + grip * (0.34 * along + side * 0.17 - 0.1) + drift * (0.12 + side * (0.24 + 0.16 * sin(t * 2.3)));
+        boot.x = boot.x * (1 - grip - drift) + grip * (0.5 + 0.2 * abs(along) + side * 0.14) + drift * (0.5 + 0.2 * sin(t * 2.3 + side));
+      }
+    }
     const arm = joint(hero, "NearArm"),
-      stick = joint(hero, "Stick");
-    joint(hero, "FarArm").rotation.x =
+      stick = joint(hero, "Stick"),
+      far = joint(hero, "FarArm").rotation;
+    far.x =
       -0.57 * stride +
       (jump ? 0.4 + lift * 0.49 - push * 0.42 : 0) +
       windup * 0.62 +
       extend * 0.89 -
       raise * 0.55;
+    // Too tired to hold it up, she lets the free arm hang and swing with her breath.
+    if (!jump) far.x += this.tired * this.slump * (0.34 + 0.1 * this.breath);
+    // Both hands reach up for the flower. On the wind both arms open like wings.
+    far.x = far.x * (1 - grip - drift) - 2.5 * grip - 0.25 * drift;
+    far.z = 0.2 * grip + drift * (1.05 + 0.12 * sin(t * 2.6));
     this.trail.visible = false;
     if (swing > 0) {
       // Sweep the real branch tip through earlier poses for a tapered trail.
@@ -663,14 +790,14 @@ export class Cast {
           0.43 * (1 - settle * bend) + settle * bend * (reverse ? 0.75 - 1.18 * cut : -0.37 + 1.14 * cut);
         stick.scale.setScalar(1 + (s.combo === 3 ? 0.35 : 0.19) * sin(k * PI));
         stick.updateWorldMatrix(true, false);
-        v.set(-0.028, 0.726, 0.874).applyMatrix4(stick.matrixWorld);
+        v.copy(this.forms.tip).applyMatrix4(stick.matrixWorld);
         positions.setXYZ(2 * i, v.x, v.y, v.z);
         v.lerp(hero.position.clone().setY(s.y + 1), 0.15 * sin(f * PI));
         positions.setXYZ(2 * i + 1, v.x, v.y, v.z);
       }
       positions.needsUpdate = true;
       this.trail.visible = progress > 0.19 && progress < edge + 0.22;
-      this.trail.material.opacity = 0.83 * (1 - T.MathUtils.smoothstep(progress, edge, edge + 0.22));
+      this.trail.material.opacity = (0.83 - 0.6 * dawn) * (1 - T.MathUtils.smoothstep(progress, edge, edge + 0.22));
     } else {
       stick.scale.setScalar(1);
       arm.rotation.x =
@@ -678,7 +805,7 @@ export class Cast {
           ? -0.72
           : casting
             ? s.howling
-              ? pulse * -1.22
+              ? pulse * (infused ? -0.52 : -1.22)
               : -0.95 * raise - 0.18 * extend
             : jump
               ? -0.28 * lift + 0.13 * push
@@ -687,34 +814,69 @@ export class Cast {
         s.wall && jump
           ? -0.32
           : casting
-            ? 0.43 + (s.howling ? pulse * -0.12 : -0.68 * raise + 0.16 * extend)
+            ? 0.43 + (s.howling ? pulse * (infused ? 0.16 : -0.12) : -0.68 * raise + 0.16 * extend)
             : 0.43 + sin(t * 4) * 0.06;
     }
-    const passing = 1 - T.MathUtils.smoothstep(abs(s.dog.x - s.x), 0.66, 1.49);
-    const tuck = 0.5 + 0.5 * Math.cos(lift * PI);
-    const rebound = sin(PI * clamp((0.46 - s.boost) / 0.46, 0, 1));
-    const compress = 0.09 * settle + 0.075 * gather + 0.12 * raise + 0.047 * extend;
-    dog.scale.set(1 + compress, 1 - compress, 1 + push * 0.055);
+    // The branch sags in a tired hand until there is something to swing it at.
+    if (!swing && !casting && !jump) {
+      const sag = this.tired * this.slump;
+      arm.rotation.x += 0.2 * sag;
+      stick.rotation.x += (0.5 - 0.1 * this.breath) * sag;
+      // Its tip comes to rest on the moss, never under it.
+      if (sag > 0.01 && s.ground)
+        for (let i = 0; i < 3; i++) {
+          stick.updateWorldMatrix(true, false);
+          const tip = stick.localToWorld(this.forms.tip.clone());
+          const under = s.floor(s.ground, tip.x) + 0.12 - tip.y;
+          if (under <= 0) break;
+          stick.rotation.x -= under / Math.max(0.4, this.forms.tip.length());
+        }
+    }
+    if (!swing) {
+      arm.rotation.x += grip * (-2.5 - arm.rotation.x);
+      stick.rotation.x += grip * (2.5 - stick.rotation.x);
+    }
+    arm.rotation.z = -drift * (0.85 + 0.12 * sin(t * 2.6 + 0.6)) - 0.2 * grip;
+    // Short arms stretch to reach past her hair.
+    arm.scale.setScalar(1 + 0.65 * grip);
+    joint(hero, "FarArm").scale.setScalar(1 + 0.65 * grip);
+    stick.scale.divideScalar(1 + 0.65 * grip);
+    // Left on the stone he keeps still. Only at her side does he share her jumps and blows.
+    const his = post ? { lift: 0, push: 0, gather: 0, settle: 0, raise: 0, extend: 0, bark: 0, snap: 0 } : { lift, push, gather, settle, raise, extend, bark, snap };
+    this.dogFace += (s.dog.face - this.dogFace) * (1 - Math.exp(-dt * 18));
+    this.posted += (+post - this.posted) * (1 - Math.exp(-dt * 7));
+    const passing = (1 - T.MathUtils.smoothstep(abs(s.dog.x - s.x), 0.66, 1.49)) * (1 - this.posted);
+    if (s.wingAt !== this.flown) {
+      this.flown = s.wingAt;
+      this.flies = !post && !s.finale.hound;
+    }
+    const aloft = this.flies && !post ? s.time - s.wingAt : -1;
+    // Under his own wings he lifts his nose and stretches out long.
+    const soar = jump && aloft >= 0 && aloft < wingbeat ? sin(PI * (aloft / wingbeat) ** 0.6) : 0;
+    const tuck = 0.5 + 0.5 * Math.cos(his.lift * PI);
+    const rebound = sin(PI * clamp((0.46 - s.boost) / 0.46, 0, 1)) * +!post;
+    const compress = 0.09 * his.settle + 0.075 * his.gather + 0.12 * his.raise + 0.047 * his.extend;
+    dog.scale.set(1 + compress, 1 - compress, 1 + his.push * 0.055);
     dog.position.set(
       s.dog.x,
       s.dog.y + (bound ? 0 : 0.074 * abs(sin(t * 15)) * dogRun),
-      0.39 - (0.91 - 0.36 * push) * passing + 0.42 * bark,
+      0.39 - (0.91 - 0.36 * his.push) * passing + 0.42 * his.bark + 0.26 * this.posted,
     );
     dog.rotation.set(
-      dash
+      dash && !post
         ? -0.08
-        : jump
-          ? -lift * 0.24 + 0.43 * push - 0.19 * rebound
-          : snap * 0.076 - pitch(s.dog.x) * s.dog.face * (1 - snap),
-      s.dog.face * (1.07 + dogRun * 0.33),
+        : jump && !post
+          ? -his.lift * 0.24 + 0.43 * his.push - 0.19 * rebound - 0.16 * soar
+          : his.snap * 0.076 - pitch(s.dog.x, hisGround) * this.dogFace * (1 - his.snap),
+      this.dogFace * (1.07 + dogRun * 0.33 + 1.35 * gaze),
       0,
       "YXZ",
     );
     joint(dog, "Muzzle").rotation.set(
       s.howling && casting
         ? -0.74 * pulse
-        : 0.072 * sin(4 * t) - bark * 0.65 + snap * 0.17 - lift * 0.086 + gather * 0.22,
-      -s.dog.face * (0.25 - 0.21 * dogRun),
+        : 0.072 * sin(4 * t) - his.bark * 0.65 + his.snap * 0.17 - his.lift * 0.086 + his.gather * 0.22,
+      -this.dogFace * (0.25 - 0.21 * dogRun),
       0,
     );
     // The hound's jaw: it gapes wide as it lunges, snaps shut on the bite, then
@@ -725,44 +887,80 @@ export class Cast {
     const chomping = lunge > 0.52 && lunge < 0.95 ? Math.max(0, sin(((lunge - 0.52) / 0.43) * 2 * PI * 1.5)) : 0;
     const bite = Math.max(wideOpen, 0.85 * chomping);
     joint(dog, "BiteTeeth").visible = bite > 0.25;
-    joint(dog, "Jaw").rotation.x = 0.95 * bite + 0.22 * bark;
-    wag(dog, t, s.dog.face, lift);
+    joint(dog, "Jaw").rotation.x = 0.95 * bite + 0.22 * his.bark;
+    wag(dog, t, s.dog.face, his.lift);
     for (const side of [-1, 1]) {
       joint(dog, "Ear" + side).rotation.x =
-        -0.28 * abs(sin(15 * t)) * dogRun - 0.58 * snap - bark * 0.68 - 0.58 * push + lift * 0.24;
+        -0.28 * abs(sin(15 * t)) * dogRun - 0.58 * his.snap - his.bark * 0.68 - 0.58 * his.push + his.lift * 0.24 - 0.4 * soar;
       const gallop = t * 15 + side * 0.68;
-      const reach = 0.58 + 0.29 * snap - 0.54 * tuck + 0.44 * push;
+      const reach = 0.58 + 0.29 * his.snap - 0.54 * tuck + 0.44 * his.push + 0.62 * soar;
       joint(dog, "Fore" + side).rotation.x = bound
-        ? -reach + side * 0.11 + 0.31 * lift
-        : -0.73 * sin(gallop) * dogRun + settle * 0.14;
+        ? -reach + side * 0.11 + 0.31 * his.lift
+        : -0.73 * sin(gallop) * dogRun + his.settle * 0.14;
       joint(dog, "Hind" + side).rotation.x = bound
-        ? reach + 0.38 * lift - 0.42 * rebound - side * 0.09
-        : 0.69 * sin(gallop - 0.64) * dogRun - settle * 0.21;
+        ? reach + 0.38 * his.lift - 0.42 * rebound - side * 0.09
+        : 0.69 * sin(gallop - 0.64) * dogRun - his.settle * 0.21;
     }
+    // Told to stay, he sits up on his haunches and watches her.
+    const wait = (post || (s.resting && s.special <= 0)) && abs(s.dog.speed) < 0.4 ? 1 : 0;
+    this.sit += (wait - this.sit) * (1 - Math.exp(-dt * 9));
+    if (this.sit > 0.01) {
+      const k = this.sit;
+      dog.rotation.x -= 0.46 * k;
+      dog.position.y -= 0.05 * k;
+      joint(dog, "Muzzle").rotation.x += 0.36 * k;
+      for (const side of [-1, 1]) {
+        joint(dog, "Fore" + side).rotation.x += 0.46 * k;
+        joint(dog, "Fore" + side).scale.y = 1 + 0.42 * k;
+        joint(dog, "Hind" + side).rotation.x += -1.02 * k;
+        joint(dog, "Ear" + side).rotation.x -= 0.16 * k * (0.5 + 0.5 * sin(t * 2.1));
+      }
+    }
+    this.poses.apply(s, t, dt);
+    // Rooted in his back, they tilt with him.
+    const tilt = -dog.rotation.x * this.dogFace,
+      ahead = this.dogFace * 0.12;
+    this.dogWings.beat(aloft, dog.position.x + ahead * cos(tilt) - 0.9 * sin(tilt), dog.position.y + ahead * sin(tilt) + 0.9 * cos(tilt), dog.position.z, this.dogFace);
+    this.dogWings.rotation.z = tilt;
+    this.radiance?.update(s, t, dt, { stream: Math.max(this.stream, 0.35 * (1 - this.hairTrail)), rise: this.rise, trail: this.hairTrail });
+    // Keep the element of the dash even if its last charge was just spent.
+    const dashing = dash && s.streak && s.streak.end < 0 ? s.streak.element : null;
     this.trails.forEach((ghost, i) => {
-      ghost.visible = dash;
-      if (!dash) return;
+      ghost.visible = dash && !post;
+      if (!ghost.visible) return;
       ghost.position.copy(dog.position);
       ghost.position.x -= s.face * (i + 1) * 0.62;
       ghost.rotation.copy(dog.rotation);
+      const veil = dawn > 0.5 ? 0xff8a5a : dashing ? palette[dashing] : mint;
+      ghost.traverse((o) => {
+        if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) (o.material as T.MeshBasicMaterial).color.setHex(veil);
+      });
       wag(ghost, t - (i + 1) * 0.03, s.dog.face, lift);
       for (const side of [-1, 1]) {
         joint(ghost, "Fore" + side).rotation.x = -0.95;
         joint(ghost, "Hind" + side).rotation.x = 0.94;
       }
     });
-    const flashing = s.immune > 0 && sin(t * 29) > 0;
-    tint(hero, dash ? mint : 0xffbfc3, dash ? 0.45 : flashing ? 0.32 : 0);
-    tint(dog, slash ? violet : mint, dash ? 0.68 : flashing ? 0.33 : 0.126 * push + bark * 0.25);
+    const flashing = s.immune > 0 && !s.finale.scene && !s.won && sin(t * 29) > 0;
+    const ailing = s.iced ? "Frost" : s.ailment.burnTicks ? "Ember" : s.ailment.shockAt ? "Volt" : null;
+    if (dashing) tint(hero, palette[dashing], 0.34);
+    else if (ailing) tint(hero, palette[ailing], 0.26 + 0.16 * sin(t * (ailing === "Volt" ? 37 : 13)));
+    else tint(hero, dash ? (dawn > 0.5 ? 0xff9a6a : mint) : 0xffbfc3, dash ? 0.45 : flashing ? 0.32 : 0);
+    const left = clamp((s.ailment.frozenUntil - s.time) / iceTime, 0, 1);
+    this.ice.visible = s.iced;
+    this.ice.position.set(s.x + 0.035 * sin(t * 61) * (1 - left), s.y, 0);
+    this.ice.rotation.y = s.x;
+    this.ice.material.uniforms.cracks.value = 1 - left;
+    tint(dog, infused || (dawn > 0.5 ? 0xff7a50 : slash ? violet : mint), infused ? 0.04 + 0.35 * bite : dash && !post ? 0.68 - 0.5 * dawn : flashing && !post ? 0.33 : 0.126 * his.push + his.bark * 0.25);
     for (const [i, body] of [hero, dog].entries()) {
-      const shade = this.shadows[i];
+      const shade = this.shadows[i], on = i ? hisGround : s.ground;
       shade.visible = i === 0 ? !jump : !bound;
       shade.position.set(
         body.position.x,
-        (s.ground ? s.floor(s.ground, body.position.x) : s.y) + 0.045,
+        (on ? s.floor(on, body.position.x) : s.y) + 0.045,
         body.position.z,
       );
-      shade.rotation.set(-PI / 2, 0, pitch(body.position.x), "ZXY");
+      shade.rotation.set(-PI / 2, 0, pitch(body.position.x, on), "ZXY");
     }
     const spirit = this.guide;
     const summon = slash ? T.MathUtils.smoothstep(pulse, 0, 0.58) : 0;
@@ -772,7 +970,7 @@ export class Cast {
         : 1.44 * summon
       : casting
         ? 2.05
-        : 1.15;
+        : 1.15 * Math.min(1, s.messageTime * 4);
     spirit.visible = s.special > 0 || s.messageTime > 0;
     spirit.position.set(
       s.x - s.face * (slash ? 1.33 - 0.35 * summon : casting ? 0.62 : 1.33),
@@ -783,19 +981,27 @@ export class Cast {
     flowHair(spirit, t * 0.9, 0.08 + 0.12 * summon, 0.04 * sin(t * 1.3));
     tint(spirit, slash ? violet : 0x24eaca, 0.28);
     spirit.rotation.y = s.face * 0.46;
-    const tip = joint(hero, "Stick").localToWorld(new T.Vector3(0, 0.72, 0.87));
+    const gift = this.poses.spirit;
+    if (gift) {
+      // It leans down out of the dark and lets its light go.
+      spirit.visible = gift.size > 0.01;
+      spirit.position.set(s.x - s.face * 0.75, s.y + 2.72 - 0.16 * gift.bow + 0.07 * sin(t * 2), 0.16);
+      spirit.scale.setScalar(gift.size);
+    }
+    spirit.rotation.x = 0.42 * (gift?.bow ?? 0);
+    const tip = stick.localToWorld(this.forms.tip.clone());
     this.charge.visible = slash;
     this.charge.position.copy(tip);
     this.charge.scale.setScalar(2.9 * (raise + extend * 0.64));
-    this.bond.visible = casting && (s.howling || age < chargeTime + 0.07);
+    this.bond.visible = casting && !post && (s.howling || age < chargeTime + 0.07);
     if (this.bond.visible) {
       const muzzle = joint(dog, "Muzzle").localToWorld(new T.Vector3(0, 0, 0.39));
       this.bond.children.forEach((o, i) => {
         const k = (i / 20 + age * (s.howling ? 2 / castTime : 6)) % 1;
         if (o instanceof T.Mesh)
-          o.material.color.setHex(s.howling ? (i % 3 ? gold : 0xfff2a8) : i % 3 ? violet : 0xffebff);
+          o.material.color.setHex(i % 3 ? infused || (s.howling ? gold : violet) : 0xfffafa);
         const halo = o.children[0];
-        if (halo instanceof T.Sprite) halo.material.color.setHex(s.howling ? gold : violet);
+        if (halo instanceof T.Sprite) halo.material.color.setHex(infused || (s.howling ? gold : violet));
         o.position.lerpVectors(tip, muzzle, s.howling ? k : 1 - k);
         o.position.y += sin(k * PI) * (s.howling ? 1.04 : 0.58);
         o.position.z += sin(k * PI) * (slash ? 0.61 : 0.27);
@@ -813,26 +1019,50 @@ export class Cast {
       const separation = abs(this.wisp.position.x - dog.position.x);
       this.wisp.position.y += 0.65 * (1 - T.MathUtils.smoothstep(separation, 0.4, 1.26));
     }
-    this.wisp.visible = !s.caught && !casting;
-    this.light.color.setHex(slash ? violet : mint);
-    this.light.intensity = 2 + 7 * raise + 4 * extend;
-    this.light.position.copy(slash ? tip : this.wisp.position);
+    this.wisp.visible = !infused && !s.caught && !casting && dawn < 0.05 && s.finale.gloom < 0.6;
+    this.light.color.setHex(infused || (slash ? violet : mint));
+    this.light.intensity = (infused ? 4 : 2) + 7 * raise + 4 * extend;
+    this.light.position.copy(slash || infused ? tip : this.wisp.position);
     this.light.position.z += 0.46;
+    if (dawn > 0) {
+      this.light.color.lerp(firstLight, dawn);
+      this.light.intensity += 5 * dawn;
+      this.light.position.z += 0.5 * dawn;
+    }
     this.enemies.forEach((o, i) => {
       const f = s.foes[i];
       o.visible = f.hp > 0 && abs(f.x - s.x) < 20;
+      if (o.visible) this.alive.set(f, s.time);
+      const spirit = this.spirits[i];
+      const last = this.alive.get(f);
+      if (f.hp <= 0 && spirit && last !== undefined && s.time - last < partingTime) {
+        o.visible = true;
+        o.children.at(-1)!.visible = false;
+        const shield = o.getObjectByName("Shield");
+        if (shield) shield.visible = false;
+        spirit.part((s.time - last) / partingTime, dt);
+        return;
+      }
       if (!o.visible) return;
       const tell = f.action === "tell";
       animateCreature(o, f);
-      const bar = o.children.at(-1)!;
-      bar.visible = f.hp < f.max;
-      bar.quaternion.copy(o.quaternion).invert();
-      bar.scale.x = f.hp / f.max;
-      o.children.at(-2)!.visible = tell;
+      const element = affinity[f.kind];
+      spirit?.update(f, s.time, dt);
+      // The shield is the whole tell: up while nothing gets through, gone once it does.
+      const shielded = f.kind === 3 || f.kind === 4;
+      if (shielded) {
+        const shield = joint(o, "Shield") as Shield;
+        // Burns and lightning carried in by a dash hurt through it, so it flares for those too.
+        shield.update(guardClosed(f), Math.max(f.block / 0.24, f.flash > 0 ? 0.35 : 0), t, dt);
+        // The body squashes and stretches inside. The shield keeps its shape.
+        shield.scale.divide(o.scale);
+      }
+      o.children.at(-1)!.visible = tell;
       tint(
         o,
-        f.stun > 0 ? mint : orange,
-        f.flash > 0 ? 0.94 : tell ? (f.kind === 2 ? 0.18 : 0.4) : f.stun > 0 ? 0.17 : 0,
+        shielded && f.flash > 0 ? 0xfff1d6 : f.stun > 0 ? mint : element ? palette[element] : orange,
+        // Elemental bodies light themselves, so a light wash keeps their markings readable.
+        f.flash > 0 ? (shielded ? 0.6 : 0.94) : tell ? (element ? 0.13 : f.kind === 2 ? 0.18 : 0.16) : f.stun > 0 && !shielded ? 0.17 : 0,
       );
       if (f.kind === 2) {
         tint(joint(o, "Shell"), 0x7edcff, 1.55 * (f.block / 0.24) ** 2);
@@ -843,20 +1073,6 @@ export class Cast {
         );
       }
     });
-    const b = s.boss;
-    this.boss.visible = s.fighting && !s.won;
-    this.boss.position.set(b.x, b.y, 0);
-    this.boss.rotation.y = clamp((s.x - b.x) * 0.128, -0.78, 0.78);
-    const tell = b.action === "aim" || b.action === "rise" || (b.action === "hover" && b.timer < 0.5);
-    const waking = b.action === "daze" && b.exposed < 0.75 && sin(t * 26) > 0;
-    // A light flash keeps his frown readable when struck.
-    tint(this.boss, orange, b.flash > 0 ? 0.22 : tell || waking ? 0.3 : 0.028);
-    this.boss.children.slice(-2).forEach((o) => (o.visible = tell));
-    this.drawShards(s, t);
-    this.emote(s, dt);
-    this.marker.visible = b.action === "rise";
-    this.marker.position.set(b.target, 0.13, 0.3);
-    this.marker.scale.set(1.73, 0.23, 1);
     while (this.shots.length < s.shots.length) {
       const shot = solid(orb, 0xffec9b);
       shot.add(glow(0xff4328, 8));
@@ -865,10 +1081,22 @@ export class Cast {
     }
     this.shots.forEach((o, i) => {
       const p = s.shots[i];
-      o.visible = !!p && !p.terrain;
-      if (p && !p.terrain) {
+      // His breakers and the guardians' crests are drawn where the rest of their magic is.
+      o.visible = !!p && !p.terrain && !p.wave;
+      if (p && o.visible) {
+        const ice = p.element === "Frost";
+        const mesh = o as ReturnType<typeof solid>;
+        mesh.geometry = ice ? diamond : orb;
+        mesh.material.color.setHex(ice ? 0xd9fbff : 0xffec9b);
+        (o.children[0] as T.Sprite).material.color.setHex(ice ? palette.Frost : 0xff4328);
         o.position.set(p.x, p.y, 0.63);
-        o.scale.set(0.211, p.wave ? 0.427 : 0.211, 0.211);
+        // Icicles fly point first and spin about their length.
+        o.rotation.set(0, ice ? t * 9 : 0, ice ? Math.atan2(p.vy, p.vx) - PI / 2 : 0, "ZYX");
+        if (ice) o.scale.set(0.15, 0.44, 0.15);
+        else o.scale.setScalar(0.211);
+        o.scale.multiplyScalar(clamp(p.life / shotFade, 0.01, 1));
+        // The glow is a child, so undo the stretch.
+        o.children[0].scale.set(1.7 / o.scale.x, 1.7 / o.scale.y, 1).multiplyScalar(clamp(p.life / shotFade, 0.01, 1));
       }
     });
     this.fx = this.fx.filter((f) => {

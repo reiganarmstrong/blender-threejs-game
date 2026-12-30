@@ -18,6 +18,7 @@ test("renders Blender GLB scene in Three.js with zero errors", async ({ page }) 
   const stats = await page.evaluate(() => window.__GAME_DEBUG__?.getSceneStats());
   expect(stats).toBeTruthy();
   expect(stats!.loadedModels).toContain("/assets/models/cast.glb");
+  expect(stats!.loadedModels).toContain("/assets/models/forms.glb");
   expect(stats!.meshes).toBeGreaterThan(2);
   expect(stats!.triangles).toBeGreaterThan(50);
 
@@ -68,7 +69,49 @@ test("starts, jumps, pauses, resumes, and restores a shrine", async ({ page }) =
   await expect(page.getByRole("button", { name: "Howl of the Branch" })).toHaveText(/[1-8]/);
 });
 
-test("developer jumps preserve the live journey, saved shrine and regular ability limits", async ({
+test("boons come back with the shrine, and damaged or older saves still load", async ({ page }) => {
+  test.setTimeout(90000);
+  const saved = () => page.evaluate(() => localStorage.getItem("friendship-stick-boons-v1"));
+  const load = async (shrine: string, boons: string | null) => {
+    await page.evaluate(([shrine, boons]) => {
+      localStorage.setItem("friendship-stick-shrine-v1", shrine!);
+      if (boons === null) localStorage.removeItem("friendship-stick-boons-v1");
+      else localStorage.setItem("friendship-stick-boons-v1", boons);
+    }, [shrine, boons]);
+    await page.reload();
+    await page.getByRole("button", { name: "Continue" }).click();
+  };
+  const checkpoint = () => page.evaluate(() => window.__GAME_DEBUG__!.getState().checkpoint);
+  const boons = page.locator(".boons i");
+  const hearts = page.locator("#hearts");
+  await page.goto("/");
+  const won = JSON.stringify({ boons: ["storm", "heartwood"], solved: ["basin", "pods"] });
+  await load("5", won);
+  expect(await checkpoint()).toBe(5);
+  await expect(boons).toHaveCount(2);
+  await expect(hearts).toHaveAttribute("aria-label", "6 of 6 health");
+  // A developer test starts bare and leaves the journey's boons alone.
+  await page.keyboard.press("2");
+  await expect(boons).toHaveCount(0);
+  await expect(hearts).toHaveAttribute("aria-label", "5 of 5 health");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Return to journey" }).click();
+  await expect(boons).toHaveCount(2);
+  expect(await saved()).toBe(won);
+  await load("4", '{"boons":["heart","crown",7,"wings"],"solved":"all"}');
+  await expect(boons).toHaveCount(1);
+  await load("4", "{oops");
+  await expect(boons).toHaveCount(0);
+  // The boss shrine was the sixth before boons were kept.
+  await load("5", null);
+  expect(await checkpoint()).toBe(6);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "New journey" }).click();
+  expect(await checkpoint()).toBe(0);
+  expect(JSON.parse((await saved())!)).toEqual({ boons: [], solved: [] });
+});
+
+test("developer jumps preserve the live journey, saved shrine and full moveset", async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -85,21 +128,19 @@ test("developer jumps preserve the live journey, saved shrine and regular abilit
   const original = await state();
   const picker = page.getByRole("dialog", { name: "Test checkpoints" });
   await expect(picker).toBeVisible();
-  await expect(picker.getByRole("radio", { name: "All abilities" })).toBeChecked();
   expect(await state()).toEqual(original);
   await picker.getByRole("button", { name: /Trailhead/ }).click();
   expect(await state()).toMatchObject({ testing: true, checkpoint: 0, abilityLevel: 4 });
   await page.keyboard.press("k");
   await expect(page.getByRole("button", { name: "Spirit Cleave" })).toHaveText(/[1-5]/);
-  await page.keyboard.press("6");
-  expect(await state()).toMatchObject({ testing: true, checkpoint: 5, abilityLevel: 4 });
+  await page.keyboard.press("7");
+  expect(await state()).toMatchObject({ testing: true, checkpoint: 6, abilityLevel: 4 });
   await expect(page.locator("#zone")).toHaveText("Emberwood");
   await expect(page.getByRole("button", { name: "Spirit Cleave" })).toHaveText("K");
   await page.getByRole("button", { name: "Test checkpoints" }).click();
-  await picker.getByText("Checkpoint abilities").click();
   await page.keyboard.press("2");
-  expect(await state()).toMatchObject({ testing: true, checkpoint: 1, abilityLevel: 1 });
-  await expect(page.locator("#skills button:visible")).toHaveCount(0);
+  expect(await state()).toMatchObject({ testing: true, checkpoint: 1, abilityLevel: 4 });
+  await expect(page.locator("#skills button:visible")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Return to journey" }).click();
   // The journey resumes in real time, so the girl may have moved a frame's worth.

@@ -84,7 +84,7 @@ export class Title {
   private dog: T.Object3D;
   private motes = new T.Group();
   private wisp = solid(new T.SphereGeometry(0.045, 24, 16), 0xfaffcf);
-  private sky = [valley(false), valley(true)];
+  private sky: T.Texture[] = [];
   private lamp = new T.PointLight(0x69ffdc, 0.6, 1.78);
   constructor(cast: T.Group) {
     const scene = this.scene;
@@ -242,7 +242,7 @@ export class Title {
   }
   draw(renderer: T.WebGLRenderer, aspect: number, t: number) {
     const upright = aspect <= 1.25;
-    this.scene.background = this.sky[+upright];
+    this.scene.background = this.sky[+upright] ??= valley(upright);
     const h = upright ? Math.max(5.72, 3.71 / aspect) : Math.max(3.21, 5.65 / aspect),
       w = h * aspect;
     const x = upright ? 0.22 : 0.23 - w * 0.218,

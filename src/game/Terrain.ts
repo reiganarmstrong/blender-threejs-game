@@ -1,7 +1,8 @@
 import * as T from "three";
 import { colorsAt } from "./Forest";
 import type { Simulation } from "./Simulation";
-import { course, relief, type Ledge } from "./level";
+import { arena, course, relief, type Ledge } from "./level";
+import { dawnAt, dawnFront } from "./Monuments";
 
 const { sin, cos, PI, max, min } = Math;
 const tau = 2 * PI;
@@ -78,12 +79,14 @@ function surface() {
   const mat = new T.MeshBasicMaterial({ map: tex, vertexColors: true, side: T.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.forestTime = forestTime;
+    shader.uniforms.dawnAt = dawnAt;
+    shader.uniforms.dawnFront = dawnFront;
     shader.uniforms.footprints = footprints;
     shader.uniforms.footprintCount = footprintCount;
     shader.uniforms.crests = crests;
     shader.uniforms.crestCount = crestCount;
     shader.vertexShader =
-      "attribute float flex; uniform float forestTime; uniform vec4 footprints[16]; uniform int footprintCount; uniform vec4 crests[4]; uniform int crestCount;\n" +
+      "attribute float flex; uniform float forestTime, dawnFront; uniform vec3 dawnAt; uniform vec4 footprints[16]; uniform int footprintCount; uniform vec4 crests[4]; uniform int crestCount;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `
@@ -135,6 +138,14 @@ function surface() {
       float light=sin(ray*0.86)+0.51*cos(ray*2.14);
       vColor.rgb*=0.87+0.55*smoothstep(-0.58,1.43,light);
       vColor.rgb+=vec3(0.024,0.12,0.13)*smoothstep(0.65,1.49,light)*smoothstep(1.0,5.4,-world.z);
+      if(dawnFront>0.){
+        // Scorched turf greens again as the dawn passes over it.
+        float day=smoothstep(-4.,4.,dawnFront-8.-abs(world.x-dawnAt.x)-1.4*breeze);
+        vec3 c=vColor.rgb;
+        // Bark is redder than it is gold. It warms to brown while the leaves turn green.
+        vec3 bark=vec3(.7*c.r+.2*c.g,.4*c.r+.38*c.g,.2*c.r+.34*c.b),green=vec3(.46*c.r+.26*c.g,.66*c.r+.42*c.g,.16*c.r+.44*c.b);
+        vColor.rgb=mix(c,mix(bark,green,smoothstep(-.01,.05,c.g-c.b)),day);
+      }
     `,
       );
   };
@@ -579,9 +590,11 @@ export function landscape(p: Ledge) {
       );
     }
     if (width > 6 || p === course[1]) {
-      const x = p.save >= 0 ? 1.4 : width * (rand() * 0.57 + 0.19);
-      tree(x, at(x) - 0.3, -4.1, -3.2 + rand() * 6, 0.86 + rand() * 0.67);
-      for (const d of [-1, 1]) {
+      // The last bank keeps its own tree beyond its far end, clear of the World Tree and of whoever looms there.
+      const last = p.x >= arena;
+      const x = p.save >= 0 ? 1.4 : last ? width + 3.6 : width * (rand() * 0.57 + 0.19);
+      tree(x, at(x) - 0.3, last ? -6.2 : -4.1, last ? 4.5 : -3.2 + rand() * 6, 0.86 + rand() * 0.67);
+      if (!last) for (const d of [-1, 1]) {
         const end = x + d * min(4, d === 1 ? width - x : x);
         limb(
           [
@@ -951,6 +964,7 @@ export class UprootedTurf extends T.InstancedMesh {
       new T.MeshStandardMaterial({ flatShading: true, roughness: 1 }),
       384,
     );
+    this.setColorAt(0, this.colors[0]); // Colour is part of its shader from the start.
     this.frustumCulled = false;
     this.instanceMatrix.setUsage(T.DynamicDrawUsage);
   }

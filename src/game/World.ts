@@ -16,7 +16,11 @@ import {
   branchReturn,
   type Ledge,
 } from "./level";
-import { centerTime, bossHP, spawnX, type Simulation } from "./Simulation";
+import { RiddleView } from "./RiddleView";
+import { SetPieceView } from "./SetPieceView";
+import { Vista } from "./Vista";
+import { Eclipse } from "./Eclipse";
+import { centerTime, spawnX, type Simulation } from "./Simulation";
 
 const backgrounds = ["forest", "canopy", "wisteria", "emberwood"];
 
@@ -370,12 +374,17 @@ function makeLantern(l: Lantern, index: number) {
 
 export class World {
   private readonly tiles = new Map<Ledge, ReturnType<typeof forest>>();
-  private readonly back = backgrounds.map((name) => {
-    const tex = new T.TextureLoader().load("/assets/" + name + ".webp");
-    tex.colorSpace = T.SRGBColorSpace;
-
-    return tex;
-  });
+  private readonly back = backgrounds.map(() => new T.Texture());
+  // The painted skies, once they have all arrived.
+  readonly pictures = Promise.all(
+    backgrounds.map(async (name, i) => {
+      const tex = this.back[i];
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.image = await new T.ImageLoader().loadAsync("/assets/" + name + ".webp");
+      tex.needsUpdate = true;
+      return tex;
+    }),
+  );
   private readonly sky = new T.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
@@ -388,6 +397,7 @@ export class World {
       hazeFrom: { value: new T.Color() },
       hazeTo: { value: new T.Color() },
       exposure: { value: 0.36 },
+      dawn: { value: 0 },
     },
     vertexShader: `
       varying vec2 screen;
@@ -399,7 +409,7 @@ export class World {
       varying vec2 screen;
       uniform sampler2D current, following;
       uniform vec2 center,span;
-      uniform float exposure;
+      uniform float exposure, dawn;
       uniform vec2 fade;
       uniform vec3 hazeFrom,hazeTo;
 
@@ -420,6 +430,7 @@ export class World {
         if(transition>0.)sky=mix(sky,panorama(following,p),transition);
         float haze=1.-smoothstep(0.,0.68,screen.y);
         sky=mix(sky,mix(hazeFrom,hazeTo,transition),haze*0.28);
+        sky=mix(sky,vec3(1.,.62,.5)*(.2+1.1*dot(sky,vec3(.5,.4,.1))),dawn*.8);
         gl_FragColor=vec4(sky*exposure,1.);
         #include <colorspace_fragment>
       }`,
@@ -427,11 +438,20 @@ export class World {
   private readonly turf = new UprootedTurf();
   private readonly lanterns = lights.map(makeLantern);
   private readonly seal = new T.Group();
+  private readonly riddles: RiddleView;
+  readonly pieces: SetPieceView;
+  readonly vista: Vista;
+  readonly eclipse: Eclipse;
   private readonly motes = new T.Group();
+  private readonly reach = new T.Vector3();
   constructor(private scene: T.Scene) {
     const sky = new T.Mesh(new T.PlaneGeometry(2, 2), this.sky);
     sky.frustumCulled = false;
     sky.renderOrder = -100;
+    this.riddles = new RiddleView(scene);
+    this.pieces = new SetPieceView(scene);
+    this.vista = new Vista(scene);
+    this.eclipse = new Eclipse(scene);
     scene.add(sky, this.turf, this.seal, this.motes, ...this.lanterns.map((l) => l.root));
     for (let j = 0; j < 18; j++) {
       const gem = solid(leaf, 0xff5661);
@@ -447,6 +467,14 @@ export class World {
       if (i % 5 === 0) dot.add(glow(0xffc648, 16));
     }
   }
+  // Work to do before play begins, in steps short enough to keep the loading screen alive.
+  plantings() {
+    return this.riddles.plantings();
+  }
+  // One of everything that only joins the scene later.
+  spares(): T.Object3D[] {
+    return this.vista.spares();
+  }
   draw(s: Simulation, x: number, y: number, aspect: number, t: number, z: number) {
     forestTime.value = t;
     this.turf.update(s);
@@ -456,7 +484,7 @@ export class World {
     const h = 2 * distance * Math.tan((19 * Math.PI) / 180);
     // Project a distant plane through the same moving camera as the roots.
     sky.span.value.set((h * aspect) / 144, h / 62);
-    sky.center.value.set(0.48 + x / 144, 0.48 + (y - 2.3) / 96);
+    sky.center.value.set(0.48 + x / 144, Math.min(1 - h / 124, 0.48 + (y - 2.3) / 96));
     // Match the background at each screen column to the trail below it.
     const width = (h * aspect * z) / distance;
     const left = x - width / 2;
@@ -466,7 +494,8 @@ export class World {
     sky.hazeFrom.value.copy(forests[from][5]);
     sky.hazeTo.value.copy(forests[to][5]);
     sky.fade.value.set(from === to ? -1 : (left - start) / fadeLength, width / fadeLength);
-    sky.exposure.value = s.boss.hp <= bossHP / 2 ? 0.19 : 0.39;
+    sky.exposure.value = 0.39 - 0.2 * this.vista.dusk + 0.3 * this.vista.dawn;
+    sky.dawn.value = this.vista.dawn;
     for (const p of terrain) {
       const visible = p.x < x + 26 && p.end > x - 26;
       if (visible && !this.tiles.has(p)) {
@@ -493,8 +522,16 @@ export class World {
       lantern.root.visible = Math.abs(lantern.root.position.x - x) < 22;
       if (lantern.root.visible) lantern.animate(s, t);
     }
+    this.riddles.update(s, x, t);
+    // Half of what the camera sees at the trail, with room to spare, and how far back it stands.
+    const tall = 1.2 * z * Math.tan((19 * Math.PI) / 180);
+    this.pieces.update(s, x, y, t, this.reach.set(tall * aspect, tall, z));
+    this.vista.update(s, x, y, t, this.reach);
+    // It has slipped out from behind the trunk, on the side he leaves free.
+    this.eclipse.sun.copy(this.vista.sun).add(this.reach.set(-15, 0.5, 0));
+    this.eclipse.sunSize = this.vista.sunSize * 0.52;
     const gate = s.activeGate;
-    this.seal.visible = !!gate || s.fighting;
+    this.seal.visible = !!gate || (s.fighting && !s.finale.act);
     this.seal.position.set(gate ? gate.end - 0.36 : arena, gate ? s.floor(gate, gate.end - 0.36) : 0, 0.7);
     this.seal.children.forEach((gem, i) => {
       if (i < 18) gem.rotation.y = t * 3 + i;

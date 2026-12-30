@@ -42,19 +42,29 @@
     <main id="app">
       <canvas id="game-canvas" aria-label="The Friendship Stick game"></canvas>
       <div id="hud" hidden>
+        <canvas id="combat" aria-hidden="true"></canvas>
+        <div id="white" aria-hidden="true" hidden></div>
+        <div id="weary" aria-hidden="true"></div>
+        <div id="bars" aria-hidden="true"></div>
         <div id="vitals">
           <div id="hearts"></div>
           <div id="zone"></div>
+          <div id="power"></div>
         </div>
         <div id="skills"></div>
         <div id="boss" hidden>
-          The Unhaired
-          <div><i></i></div>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="boss-power" /></svg>
+          <span id="boss-name">The Unhaired</span> <small id="boss-hp"></small>
+          <div class="life"><b></b></div>
+          <div id="locks" role="img"><i></i><i></i><i></i></div>
         </div>
         <div id="dialogue" hidden><strong></strong><span></span></div>
+        <div id="reveal" aria-hidden="true" hidden><strong>The Unhaired</strong><span>Lord of everything below the brow</span></div>
+        <button id="clash" data-key="KeyJ" hidden><kbd>J</kbd><span>Hold on to the light!</span></button>
+        <button id="skip" data-key="Space" hidden>Hold <kbd>Space</kbd> to skip</button>
         <div id="touch">
           <div><button data-key="ArrowLeft">‹</button><button data-key="ArrowRight">›</button></div>
-          <div><button data-key="KeyJ">J</button><button data-key="Space">↑</button></div>
+          <div><button data-key="KeyJ">Strike</button><button data-key="Space">Jump</button></div>
         </div>
       </div>
       <section id="menu">
@@ -98,15 +108,7 @@
         <form method="dialog"><button aria-label="Close checkpoints">×</button></form>
         <div class="eyebrow">Developer mode</div>
         <h2 id="test-title">Test checkpoints</h2>
-        <div class="loadout" role="radiogroup" aria-label="Starting abilities">
-          <label
-            ><input type="radio" name="abilities" value="all" checked /><span>All abilities</span></label
-          >
-          <label
-            ><input type="radio" name="abilities" value="earned" /><span>Checkpoint abilities</span></label
-          >
-        </div>
-        <p>Choose a shrine or press <strong>1–6</strong> to start a fresh test.</p>
+        <p>Choose a shrine or press <strong>1–8</strong> to start a fresh test.</p>
         <div id="shrines"></div>
         <footer>
           <span>Tests never change your save.</span>
@@ -116,15 +118,19 @@
       <dialog id="help">
         <form method="dialog"><button aria-label="Close controls">×</button></form>
         <h2>Controls</h2>
-        <div class="bindings">
+        <div class="bindings keyed">
           <span>Move</span><b>A D / ← →</b><em>Left stick</em> <span>Jump / Pup Boost</span
           ><b>Space / W / ↑</b><em>A</em> <span>Stick combo</span><b>J / Z</b><em>X</em>
           <span>Shadow Pounce</span><b>Shift</b><em>B</em> <span>Spirit Cleave</span><b>K / X</b><em>RB</em>
           <span>Howl of the Branch</span><b>L / C</b><em>LB</em> <span>Pause</span><b>Esc</b><em>Start</em>
         </div>
+        <div class="bindings touched">
+          <span>Move</span><b>‹ ›</b> <span>Jump / Pup Boost</span><b>Jump</b> <span>Stick combo</span><b>Strike</b>
+          <span>Shadow Pounce</span><b>Dash</b> <span>Spirit Cleave</span><b>Cleave</b> <span>Howl of the Branch</span><b>Howl</b>
+        </div>
         <p>
           Hold jump to leap higher. Tap attack three times for a finisher. Spring off pink caps. Touch the
-          gold flame, then press jump to launch. Shrines save progress and awaken new abilities.
+          gold flame, then press jump to launch. All moves start ready. Shrines heal and save. Sleeping flowers hold gifts for anyone who solves their riddle.
         </p>
       </dialog>
     </main>

@@ -30,6 +30,9 @@ importers:
       '@types/three':
         specifier: ^0.174.0
         version: 0.174.0
+      meshoptimizer:
+        specifier: 0.18.1
+        version: 0.18.1
       typescript:
         specifier: ^5.8.2
         version: 5.9.3

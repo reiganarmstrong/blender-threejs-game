@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "assets:build": "blender --background --factory-startup --python-exit-code 1 --python blender/scripts/build_cast.py",
+    "assets:build": "blender --background --factory-startup --python-exit-code 1 --python blender/scripts/build_cast.py && blender --background --factory-startup --python-exit-code 1 --python blender/scripts/set_pieces.py && blender --background --factory-startup --python-exit-code 1 --python blender/scripts/vistas.py && blender --background --factory-startup --python-exit-code 1 --python blender/scripts/unhaired.py && blender --background --factory-startup --python-exit-code 1 --python blender/scripts/radiance.py && node scripts/pack-models.mjs public/assets/models/unhaired.glb public/assets/models/radiance.glb public/assets/models/wonders.glb public/assets/models/vistas.glb",
     "assets:preview": "blender --background --factory-startup --python blender/scripts/render_preview.py -- public/assets/models/cast.glb artifacts/blender/cast",
     "capture": "node scripts/capture.mjs",
     "test": "playwright test",
@@ -24,6 +24,7 @@
     "@playwright/test": "^1.51.1",
     "@types/node": "^22.13.10",
     "@types/three": "^0.174.0",
+    "meshoptimizer": "0.18.1",
     "typescript": "^5.8.2",
     "vite": "^6.2.2"
   }
