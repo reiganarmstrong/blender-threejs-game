@@ -2,7 +2,7 @@ import type { Power, Shard, Simulation } from "./Simulation.ts";
 import type { Threat } from "./Finale.ts";
 import { arena, end } from "./level.ts";
 
-// The Unhaired's fight. Each ring of shards brings the next power, and he shows it off once per turn.
+// Bald Boy's fight. Each ring of shards brings the next power, and he shows it off once per turn.
 // Below half health the dark joins in, and one power's attack leads into another's, never both at once.
 export const bossHP = 200;
 // The diamonds circling the boss are both his shield and his ammunition.
@@ -92,6 +92,7 @@ export function appear(s: Simulation, brisk: boolean) {
   Object.assign(b, { action: "arrive", arrival: brisk ? again.from : 0, brisk, shards: [], x: arena + 9.6, y: 3.3 });
   s.emit(brisk ? "assemble" : "arrive", b.x, 0.2);
 }
+const advice = "Shatter his shards, leap his sweep, strike when he reels.";
 function arrive(s: Simulation, b: Boss, dt: number, held: boolean) {
   const c = entrance, was = b.arrival;
   if (!held) b.armed = true;
@@ -112,7 +113,7 @@ function arrive(s: Simulation, b: Boss, dt: number, held: boolean) {
   shards(s, b, dt, false);
   if (at(c.name)) {
     s.emit("reveal", b.x, b.y);
-    s.say("The Unhaired", "Shatter his shards, leap his sweep, strike when he reels.", 3.6);
+    if (!s.story.scene) s.say("Shard crown", advice, 3.6);
   }
   if (b.arrival < c.whole) return;
   b.skipping = 0;
@@ -120,6 +121,25 @@ function arrive(s: Simulation, b: Boss, dt: number, held: boolean) {
   b.timer = 1.6;
   // Off to the far side of her, over her head if need be.
   b.target = s.x < arena + 9 ? end - 4 : arena + 4;
+}
+
+// He talks, and his crown turns.
+export function linger(s: Simulation, dt: number) {
+  const b = s.boss;
+  if (b.action === "arrive") return arrive(s, b, dt, false);
+  b.timer = 9;
+  b.calm = 1.1;
+  b.y += (3 + 0.14 * sin(s.time * 1.6) - b.y) * (1 - exp(-dt * 3));
+  shards(s, b, dt, false);
+}
+// The talking is over. She gets a breath before his first throw.
+export function unleash(s: Simulation) {
+  const b = s.boss;
+  if (b.action === "arrive") b.y = 3;
+  Object.assign(b, { action: "hover", arrival: entrance.whole, power: "Ember", wielding: "Ember", timer: 2.2, calm: 1.1, skipping: 0, target: end - 4 });
+  if (!b.shards.length) b.shards = ring(8);
+  for (const p of b.shards) Object.assign(p, { state: "orbit", t: 0, grow: 1 });
+  s.say("Shard crown", advice, 3.6);
 }
 
 export function regrow(s: Simulation, b: Boss, turned = false) {

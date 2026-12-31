@@ -66,7 +66,8 @@ export function addAt(parent: T.Object3D, child: T.Object3D, x: number, y: numbe
   return child;
 }
 
-function forest(p: Ledge) {
+// `lone` ground is scenery: nothing leads on from it.
+export function forest(p: Ledge, lone = false) {
   const group = new T.Group(),
     root = new T.Group(),
     width = p.end - p.x;
@@ -210,7 +211,7 @@ function forest(p: Ledge) {
       addAt(root, glow(light, 2.23, 0.66), x + 0.31, height(x) + scale * 0.49, -0.59);
     }
   }
-  const next = nextLedge(p);
+  const next = lone ? undefined : nextLedge(p);
   if (p.exit && p.y - p.exit.y > 4) {
     // Falling lights trace the walk-off arc towards the lower, safe branch.
     for (let i = 1; i <= 6; i++) {
@@ -373,6 +374,8 @@ function makeLantern(l: Lantern, index: number) {
 }
 
 export class World {
+  // Ground the story has nudged a little, and how far.
+  readonly nudged = new Map<Ledge, number>();
   private readonly tiles = new Map<Ledge, ReturnType<typeof forest>>();
   private readonly back = backgrounds.map(() => new T.Texture());
   // The painted skies, once they have all arrived.
@@ -504,7 +507,10 @@ export class World {
         this.scene.add(tile.group);
       }
       const chunk = this.tiles.get(p);
-      if (chunk && visible) chunk.update(s);
+      if (chunk && visible) {
+        chunk.update(s);
+        chunk.group.position.x = p.x + (this.nudged.get(p) ?? 0);
+      }
       if (chunk && !visible) {
         const tile = chunk.group;
         this.scene.remove(tile);

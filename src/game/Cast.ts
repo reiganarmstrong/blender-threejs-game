@@ -8,6 +8,7 @@ import { Blaze } from "./Blaze";
 import { Shield } from "./Shield";
 import { DashWake } from "./DashWake";
 import { DawnPoses } from "./DawnPoses";
+import { StoryPoses } from "./StoryPoses";
 import { Radiance, repaint } from "./Radiance";
 import { FoeSpirit } from "./FoeMotion";
 import { noise } from "./ElementNoise";
@@ -18,7 +19,7 @@ const diamond = new T.OctahedronGeometry();
 const orb = new T.SphereGeometry(1, 12, 8);
 const violet = 0xb270ff;
 // Riddles and boons throw their own sparks.
-const quiet = /^(note|discord|solve|turn|melt|boil|fade|snip|press|release|petals|regrow|wing|falter|inhale|mane|knock|growl|gift|radiance|ready|loom|sweep|stir|thorns|orb|hurl|splash|burst|blossom|parry|rescue|clash|push|gather|leap|sever|moths|plop|sniff|lick|sprout|beam|attune|arrive|eyes|assemble|wake|reveal|win|cast|sink|stain|erupt|icicle|shroud)/;
+const quiet = /^(note|discord|solve|turn|melt|boil|fade|snip|press|release|petals|regrow|wing|falter|inhale|mane|knock|growl|gift|radiance|ready|loom|sweep|stir|thorns|orb|hurl|splash|burst|blossom|parry|rescue|clash|push|gather|leap|sever|moths|plop|sniff|lick|sprout|beam|attune|arrive|eyes|assemble|wake|reveal|win|cast|sink|stain|erupt|icicle|shroud|say|toss|ferns|sneeze|yelp|tug|fold|wag|stretch|shove|hm|plant|prick|crumple|spark|stamp|pluck|warm|slide|pond|scrape|laugh|pat|yank|sail|grumble|lock|sob|peek|whole|whine|bolt|chew|skid|sigh|call|cheer)/;
 const ring = new T.RingGeometry(0.974, 1, 64);
 const shadow = new T.PlaneGeometry(1, 1);
 const shadowMaterial = new T.ShaderMaterial({
@@ -97,6 +98,7 @@ const hairSpans: Record<string, [number, number, number]> = {
   ManePaint: [0.32, 1.08, 1],
   FringePaint: [0.34, 0.92, 0.6],
   DriftPaint: [0.15, 0.52, 0.8],
+  BoyDriftPaint: [0.15, 0.52, 0.8],
 };
 export function flowHair(o: T.Object3D, t: number, stream: number, rise: number, trail = 1) {
   const flow = o.userData.hair;
@@ -140,7 +142,7 @@ export function dress(model: T.Group, name: string) {
             "#include <begin_vertex>",
             `
           #include <begin_vertex>
-          float w = smoothstep(hairSpan.x, hairSpan.y, ${child.name === "DriftPaint" ? "length(position)" : "-position.y"}) * hairSpan.z;
+          float w = smoothstep(hairSpan.x, hairSpan.y, ${child.name.endsWith("DriftPaint") ? "length(position)" : "-position.y"}) * hairSpan.z;
           float ph = position.x * 7. + position.z * 4.;
           float wave = sin(hairTime * 2.4 - w * 5. + ph);
           // hairTrail runs from -1 to 1 after a turn: the drag starts on the
@@ -369,7 +371,6 @@ export class Cast {
   private tired = 0; // Eases from 0 when she is well to 1 on her last heart.
   private sweat = [0, 1].map(() => solid(orb, 0xb4f0ff));
   private puffs = [0, 1].map(() => glow(0xdcecff, 0.3, 0));
-  private gaze = 0; // How far they have turned toward the World Tree.
   private wisp = solid(orb, 0xf2ffcd);
   private light = new T.PointLight(mint, 2, 3);
   private shadows = [0, 1].map(() => new T.Mesh(shadow, shadowMaterial));
@@ -446,6 +447,7 @@ export class Cast {
     this.forms = new Forms(forms, this.dog, joint(this.heroine, "Stick"), this.trails);
     joint(this.heroine, "Head").add(...this.sweat);
     this.poses = new DawnPoses(this.heroine, this.dog);
+    this.acting = new StoryPoses(scene, model, this.heroine, this.dog, this.guide);
     tint(this.guide, 0x24eaca, 0.28);
     this.guide.add(glow(mint, 2.5, 0.51));
     this.spirits = [];
@@ -483,11 +485,18 @@ export class Cast {
   private radiance?: Radiance;
   private paint: ReturnType<typeof repaint>;
   private poses: DawnPoses;
+  private acting: StoryPoses;
   // The dawn form grows on the pair already on stage. Call once, before the first draw.
   radiate(model: T.Group) {
     this.radiance = new Radiance(model, this.heroine, this.dog, this.paint);
     this.scene.add(this.radiance);
     return this.radiance;
+  }
+  /** Just over somebody's head. */
+  crown(who: "girl" | "dog" | "spirit", to: T.Vector3) {
+    const [of, up] = ({ girl: [this.heroine, 1.95], dog: [this.dog, 1.3], spirit: [this.guide, 0.62] } as const)[who];
+    if (!of.visible) return who === "spirit" ? this.heroine.localToWorld(to.set(0.4, 1.9, 0.4)) : null;
+    return of.getWorldPosition(to).setY(to.y + up * of.scale.y);
   }
   spares(): T.Object3D[] {
     return this.forms.spares();
@@ -586,7 +595,8 @@ export class Cast {
     }
     this.fx = [];
     this.radiance?.empty();
-    this.sit = this.posted = this.gaze = this.tired = 0;
+    this.sit = this.posted = this.tired = 0;
+    this.acting.clear();
   }
   private breath = 0;
   private lungs = 0; // How far through a breath she is, 0 to 1. Kept as a running count, so her pace can change smoothly.
@@ -693,10 +703,6 @@ export class Cast {
       "YXZ",
     );
     hero.rotation.x += 0.16 * extend - 0.11 * raise;
-    this.gaze += (+s.resting - this.gaze) * (1 - Math.exp(-dt * 2.6));
-    const gaze = this.gaze;
-    hero.rotation.y += gaze * this.bodyFace * 1.6;
-    hero.scale.y += 0.011 * gaze * sin(t * 1.9);
     // Recoil: thrown back on her heels while a hit carries her away.
     const recoil = clamp(s.stagger / 0.34, 0, 1);
     hero.rotation.x -= 0.5 * recoil * recoil;
@@ -722,11 +728,11 @@ export class Cast {
       hero.position.y += drift * 0.07 * sin(t * 2.6) - 0.42 * grip;
     }
     joint(hero, "Head").rotation.set(
-      0.055 * sin(t * 3) - 0.2 * gaze - lift * 0.093 + settle * 0.092 - 0.24 * grip - 0.12 * drift,
-      -0.22 * s.face * (1 - gaze),
+      0.055 * sin(t * 3) - lift * 0.093 + settle * 0.092 - 0.24 * grip - 0.12 * drift,
+      -0.22 * s.face,
       -0.049 * sin(t * 3),
     );
-    this.tire(s, t, dt, run, 1 - Math.max(windup, grip, drift, gaze, +casting, +dash, recoil));
+    this.tire(s, t, dt, run, 1 - Math.max(windup, grip, drift, +casting, +dash, recoil));
     // Ease the hair toward its target so dashes and stops ripple through it.
     const ease = 1 - Math.exp(-dt * 7);
     this.stream += (clamp(run + (dash ? 0.8 : 0) + push * 0.4, 0, 1.4) - this.stream) * ease;
@@ -868,7 +874,7 @@ export class Cast {
         : jump && !post
           ? -his.lift * 0.24 + 0.43 * his.push - 0.19 * rebound - 0.16 * soar
           : his.snap * 0.076 - pitch(s.dog.x, hisGround) * this.dogFace * (1 - his.snap),
-      this.dogFace * (1.07 + dogRun * 0.33 + 1.35 * gaze),
+      this.dogFace * (1.07 + dogRun * 0.33),
       0,
       "YXZ",
     );
@@ -902,7 +908,7 @@ export class Cast {
         : 0.69 * sin(gallop - 0.64) * dogRun - his.settle * 0.21;
     }
     // Told to stay, he sits up on his haunches and watches her.
-    const wait = (post || (s.resting && s.special <= 0)) && abs(s.dog.speed) < 0.4 ? 1 : 0;
+    const wait = (post || (this.acting.sits(s) && s.special <= 0)) && abs(s.dog.speed) < 0.4 ? 1 : 0;
     this.sit += (wait - this.sit) * (1 - Math.exp(-dt * 9));
     if (this.sit > 0.01) {
       const k = this.sit;
@@ -917,6 +923,7 @@ export class Cast {
       }
     }
     this.poses.apply(s, t, dt);
+    this.acting.apply(s, t, dt);
     // Rooted in his back, they tilt with him.
     const tilt = -dog.rotation.x * this.dogFace,
       ahead = this.dogFace * 0.12;
@@ -964,31 +971,32 @@ export class Cast {
     }
     const spirit = this.guide;
     const summon = slash ? T.MathUtils.smoothstep(pulse, 0, 0.58) : 0;
-    const guideSize = slash
-      ? s.messageTime > 0
-        ? 1.15 + 0.29 * summon
-        : 1.44 * summon
-      : casting
-        ? 2.05
-        : 1.15 * Math.min(1, s.messageTime * 4);
-    spirit.visible = s.special > 0 || s.messageTime > 0;
-    spirit.position.set(
-      s.x - s.face * (slash ? 1.33 - 0.35 * summon : casting ? 0.62 : 1.33),
-      s.y + (slash ? 2.39 + 0.45 * summon : casting ? 2.83 : 2.39) + sin(t * 3) * 0.115,
-      0.16,
-    );
-    spirit.scale.setScalar(guideSize);
-    flowHair(spirit, t * 0.9, 0.08 + 0.12 * summon, 0.04 * sin(t * 1.3));
+    const { ghost } = this.acting;
+    // He comes out to lend a hand, or because he has something to say. Otherwise he stays in.
+    spirit.visible = casting || (!!ghost && ghost.size > 0.02);
+    if (casting) {
+      spirit.position.set(
+        s.x - s.face * (slash ? 1.33 - 0.35 * summon : 0.62),
+        s.y + (slash ? 2.39 + 0.45 * summon : 2.83) + sin(t * 3) * 0.115,
+        0.16,
+      );
+      spirit.scale.setScalar(slash ? 1.44 * summon : 2.05);
+      spirit.rotation.set(0, s.face * 0.46, 0);
+      this.acting.lend(t, dt, !slash);
+    }
+    const streaming = casting ? 0 : (ghost?.swept ?? 0);
+    flowHair(spirit, t * 0.9, 0.08 + 0.12 * summon + 1.1 * streaming, 0.04 * sin(t * 1.3) + 0.35 * streaming - 0.16 * (casting ? 0 : (ghost?.droop ?? 0)));
     tint(spirit, slash ? violet : 0x24eaca, 0.28);
-    spirit.rotation.y = s.face * 0.46;
     const gift = this.poses.spirit;
-    if (gift) {
+    if (gift && gift.size > 0.01) {
+      // The last light there is.
+      tint(spirit, 0x24eaca, 0.55);
       // It leans down out of the dark and lets its light go.
-      spirit.visible = gift.size > 0.01;
+      spirit.visible = true;
       spirit.position.set(s.x - s.face * 0.75, s.y + 2.72 - 0.16 * gift.bow + 0.07 * sin(t * 2), 0.16);
       spirit.scale.setScalar(gift.size);
+      spirit.rotation.set(0.42 * gift.bow, s.face * 0.46, 0);
     }
-    spirit.rotation.x = 0.42 * (gift?.bow ?? 0);
     const tip = stick.localToWorld(this.forms.tip.clone());
     this.charge.visible = slash;
     this.charge.position.copy(tip);
@@ -1013,15 +1021,17 @@ export class Cast {
     }
     this.wisp.position.copy(tip);
     this.wisp.position.y += 0.19 + 0.105 * sin(t * 4);
-    if (!run && !s.fighting && !s.caught && !swing) this.wisp.position.x += 0.52 + 0.38 * sin(t * 2);
+    const still = s.story.watching;
+    if (!run && !s.fighting && !s.caught && !swing && !still) this.wisp.position.x += 0.52 + 0.38 * sin(t * 2);
     // Keep the idle light clear of the hound's face when it has braced in front.
-    if (!jump && !swing && !casting) {
+    if (!jump && !swing && !casting && !still) {
       const separation = abs(this.wisp.position.x - dog.position.x);
       this.wisp.position.y += 0.65 * (1 - T.MathUtils.smoothstep(separation, 0.4, 1.26));
     }
-    this.wisp.visible = !infused && !s.caught && !casting && dawn < 0.05 && s.finale.gloom < 0.6;
+    this.wisp.visible = !this.acting.bare && !infused && !s.caught && !casting && dawn < 0.05 && s.finale.gloom < 0.6;
     this.light.color.setHex(infused || (slash ? violet : mint));
-    this.light.intensity = (infused ? 4 : 2) + 7 * raise + 4 * extend;
+    // An empty branch lights nobody's face.
+    this.light.intensity = this.acting.empty ? 0 : (infused ? 4 : 2) + 7 * raise + 4 * extend;
     this.light.position.copy(slash || infused ? tip : this.wisp.position);
     this.light.position.z += 0.46;
     if (dawn > 0) {
@@ -1031,7 +1041,8 @@ export class Cast {
     }
     this.enemies.forEach((o, i) => {
       const f = s.foes[i];
-      o.visible = f.hp > 0 && abs(f.x - s.x) < 20;
+      // It would only stand in his light.
+      o.visible = f.hp > 0 && abs(f.x - s.x) < 20 && s.story.scene !== "ledge";
       if (o.visible) this.alive.set(f, s.time);
       const spirit = this.spirits[i];
       const last = this.alive.get(f);

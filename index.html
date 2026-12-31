@@ -41,9 +41,9 @@
     </svg>
     <main id="app">
       <canvas id="game-canvas" aria-label="The Friendship Stick game"></canvas>
+      <div id="white" aria-hidden="true" hidden></div>
       <div id="hud" hidden>
         <canvas id="combat" aria-hidden="true"></canvas>
-        <div id="white" aria-hidden="true" hidden></div>
         <div id="weary" aria-hidden="true"></div>
         <div id="bars" aria-hidden="true"></div>
         <div id="vitals">
@@ -54,14 +54,18 @@
         <div id="skills"></div>
         <div id="boss" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path id="boss-power" /></svg>
-          <span id="boss-name">The Unhaired</span> <small id="boss-hp"></small>
+          <span id="boss-name">Bald Boy</span> <small id="boss-hp"></small>
           <div class="life"><b></b></div>
           <div id="locks" role="img"><i></i><i></i><i></i></div>
         </div>
-        <div id="dialogue" hidden><strong></strong><span></span></div>
-        <div id="reveal" aria-hidden="true" hidden><strong>The Unhaired</strong><span>Lord of everything below the brow</span></div>
+        <div id="hint" hidden><strong></strong><span></span></div>
+        <div id="reveal" aria-hidden="true" hidden><strong>Bald Boy</strong></div>
+        <div id="credits" hidden><span></span><strong></strong></div>
+        <div id="icon" role="img" hidden></div>
+        <div id="subtitle" aria-live="polite" hidden><strong></strong><span></span></div>
+        <button id="bubble" tabindex="-1" aria-live="polite" title="Dismiss" hidden><strong></strong><span></span><kbd></kbd></button>
         <button id="clash" data-key="KeyJ" hidden><kbd>J</kbd><span>Hold on to the light!</span></button>
-        <button id="skip" data-key="Space" hidden>Hold <kbd>Space</kbd> to skip</button>
+        <button id="skip" data-key="Space" hidden><span></span></button>
         <div id="touch">
           <div><button data-key="ArrowLeft">‹</button><button data-key="ArrowRight">›</button></div>
           <div><button data-key="KeyJ">Strike</button><button data-key="Space">Jump</button></div>
@@ -123,14 +127,16 @@
           ><b>Space / W / ↑</b><em>A</em> <span>Stick combo</span><b>J / Z</b><em>X</em>
           <span>Shadow Pounce</span><b>Shift</b><em>B</em> <span>Spirit Cleave</span><b>K / X</b><em>RB</em>
           <span>Howl of the Branch</span><b>L / C</b><em>LB</em> <span>Pause</span><b>Esc</b><em>Start</em>
+          <span>Next line / Dismiss</span><b>E / Enter</b><em>Y</em>
         </div>
         <div class="bindings touched">
           <span>Move</span><b>‹ ›</b> <span>Jump / Pup Boost</span><b>Jump</b> <span>Stick combo</span><b>Strike</b>
           <span>Shadow Pounce</span><b>Dash</b> <span>Spirit Cleave</span><b>Cleave</b> <span>Howl of the Branch</span><b>Howl</b>
+          <span>Next line / Dismiss</span><b>Tap it</b>
         </div>
         <p>
           Hold jump to leap higher. Tap attack three times for a finisher. Spring off pink caps. Touch the
-          gold flame, then press jump to launch. All moves start ready. Shrines heal and save. Sleeping flowers hold gifts for anyone who solves their riddle.
+          gold flame, then press jump to launch. All moves start ready. Shrines heal and save. Sleeping flowers hold gifts for anyone who solves their riddle. While you watch a scene, tap jump to go on and hold it to skip.
         </p>
       </dialog>
     </main>

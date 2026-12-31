@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Simulation, affinity, bossHP, clamp, guardClosed, iceTime } from "../src/game/Simulation";
+import { scripts } from "../src/game/Script";
 import { duelist, pilot } from "./pilot";
 import { landscape, positionLift } from "../src/game/Terrain";
 import { altitude, arena, course, end, fallLine, shrines, sidePaths, type Ledge } from "../src/game/level";
@@ -7,6 +8,8 @@ import { altitude, arena, course, end, fallLine, shrines, sidePaths, type Ledge 
 const dt = 1 / 120;
 test("the whole course and both boss phases are beatable with normal inputs", () => {
   const game = new Simulation();
+  game.story.start([]);
+  const told = new Set<string>();
   const visited = new Set<Ledge>();
   const pieces = new Set<string>();
   const hurts: number[] = [];
@@ -22,8 +25,16 @@ test("the whole course and both boss phases are beatable with normal inputs", ()
     if (["vine", "gust", "whale", "tide"].includes(fx)) pieces.add(fx);
   };
   const name = (f: Simulation["foes"][number]) => `${course.indexOf(f.home)}:${f.kind}`;
-  for (let frame = 0; frame < 120 * 720 && !game.won; frame++) {
+  for (let frame = 0; frame < 120 * 900 && !game.won; frame++) {
     let dir = 1;
+    if (game.story.scene) {
+      told.add(game.story.scene);
+      if (game.story.scene === "confront") phases.add(game.boss.action);
+      game.step(dt, 0, false);
+      if (jump) jump.start++;
+      continue;
+    }
+    if (game.story.aside) told.add(game.story.aside);
     for (const f of game.foes) if (f.hp <= 0) beaten.add(name(f));
     if (game.ground?.feature === "pad") pieces.add("wheel");
     else if (game.ground && game.ground !== game.pieces.whale) visited.add(game.ground);
@@ -194,6 +205,8 @@ test("the whole course and both boss phases are beatable with normal inputs", ()
   expect(acts).toEqual(new Set(["fall", "dark", "clash", "cut", "free"]));
   expect(game.boss.hp).toBe(0);
   expect(game.won).toBe(true);
+  // The story came with her the whole way. Two jokes wait for a player who stands still, or falls.
+  for (const act of Object.keys(scripts)) if (!["sneak", "dance", "mane", "reunion", "credits"].includes(act)) expect([...told], act).toContain(act);
 });
 
 test("pits return the duo to safety, then restore full health at the shrine", () => {
@@ -732,7 +745,7 @@ function bossFight() {
   return game;
 }
 
-test("after any final blow the pair finish the move, live through his fall and sit down together, out of harm's way", () => {
+test("after any final blow the pair finish the move, live through his fall and play on through the credits, out of harm's way", () => {
   for (const blow of ["air", "attack", "howl", "cleave", "bite"] as const)
     for (const x of [arena + 0.5, arena + 9, end - 0.5]) {
       const game = bossFight();
@@ -781,27 +794,33 @@ test("after any final blow the pair finish the move, live through his fall and s
       for (let i = 0; i < 120 * 120 && !game.won; i++) game.step(dt, duel(game), true);
       expect(game.won, label).toBe(true);
       expect(game.hp).toBe(hp);
-      const { line } = game;
-      expect(line).toBe("He needed a little off the top. We got carried away.");
+      expect(game.story.scene, label).toBe("credits");
       heard.length = 0;
       last = { x: game.x, y: game.y, dog: game.dog.x };
-      for (let i = 0; i < 120 * 5; i++) {
-        mash(i);
-        expect(Math.hypot(game.x - last.x, game.y - last.y), label).toBeLessThan(0.2);
-        expect(Math.abs(game.dog.x - last.dog), label).toBeLessThan(0.35);
+      const { length } = scripts.credits;
+      let nearest = Infinity;
+      leap = bound = 0;
+      for (let i = 0; i < 120 * (length + 1); i++) {
+        game.step(dt, 0, false);
+        if (!game.story.scene) break;
+        leap = Math.max(leap, Math.abs(game.x - last.x));
+        bound = Math.max(bound, Math.abs(game.dog.x - last.dog));
+        nearest = Math.min(nearest, game.x - arena, end - game.x);
         last = { x: game.x, y: game.y, dog: game.dog.x };
       }
-      expect(heard.filter((fx) => fx !== "land"), label).toEqual([]);
+      expect(leap, label).toBeLessThan(0.2);
+      expect(bound, label).toBeLessThan(0.35);
+      expect(nearest, label).toBeGreaterThan(2);
+      expect(heard.filter((fx) => !scripts.credits.beats.some((b) => b.fx === fx)), label).toEqual([]);
+      expect(game.story.finished, label).toBe(true);
+      // The title picture: everyone in their place, and nothing the player does disturbs it.
+      const { x: rest } = game;
+      for (let i = 0; i < 240; i++) mash(i);
+      expect(game.x, label).toBe(rest);
       expect(game.hp).toBe(hp);
-      expect(game.line).toBe(line);
-      expect(game.resting, label).toBe(true);
       expect(game.y).toBe(game.floor(game.ground!));
-      expect(game.x, label).toBeGreaterThan(arena + 2);
-      expect(game.x, label).toBeLessThan(end - 2);
-      expect(Math.abs(game.dog.x - game.x), label).toBeCloseTo(1.3, 1);
       expect(game.dog.y).toBeCloseTo(game.floor(game.ground!, game.dog.x), 2);
       expect([game.shots.length, game.hazards.length, game.wave]).toEqual([0, 0, null]);
-      expect(game.dawn).toBeGreaterThan(5);
     }
 });
 

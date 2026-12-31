@@ -662,76 +662,120 @@ limb(
     20,
 )
 
+def scalp(x, z):
+    """How high the skull or the hair's own cap stands here."""
+    top = 0.2
+    for cy, cz, rx, ry, rz in [(0.11, -0.123, 0.413, 0.385, 0.31), (0.03, -0.012, 0.336, 0.375, 0.315)]:
+        left = 1 - (x / rx) ** 2 - ((z - cz) / rz) ** 2
+        if left > 0:
+            top = max(top, cy + ry * left ** 0.5)
+    return top
+
+
+def swept_hair(p, name):
+    """His hair, on the floating spirit and on the body that lost it."""
+    ball(p, hair, (0, 0.11, -0.123), (0.413, 0.385, 0.31))
+    # Locks hug the skull from the hairline, then leave it as trailing
+    # wisps that drift behind the floating head.
+    # The original swept silhouette (up from the part, out over the ears,
+    # flicking up at the ends), built from bundles of fine strands that
+    # separate toward the tips instead of a few solid tubes.
+    drift = hair_pivot(name, (0, 0.31, 0.05), p)
+    shades = [hair, "211425", "2C1C2B"]
+    for side in [-1, 1]:
+        for j in range(10):
+            z = 0.26 - j * 0.0383
+            for k in range(6):
+                o = (k - 2.5) / 2.5
+                seed = j * 6 + k + (side > 0) * 61
+                # Each strand takes its own path so the layers interleave
+                # rather than stacking; ends gather into a few soft clumps.
+                jy, jx, jz = 0.022 * sin(seed * 2.3), 0.03 * sin(seed * 1.3), 0.02 * sin(seed * 3.7)
+                clump = (round((j + 1.5 * o) / 3.4) * 3.4 - j) * 0.0383
+                reach = 0.8 + 0.2 * abs(sin(seed * 3.1))
+                pts = []
+                for q, (x, y, dz) in enumerate(
+                    [(0, 0.31, 0), (0.152, 0.394, 0), (0.328, 0.314, 0), (0.381, 0.112, -0.031), (0.46, 0.08, -0.103), (0.491, 0.178, -0.122)]
+                ):
+                    f = q / 5
+                    m = sin(pi * f)
+                    tip = max(0, f - 0.5) * 2
+                    pts.append(
+                        (
+                            side * (x + jx * m),
+                            y + (0.05 * o + jy) * m * (1 - tip) + 0.025 * sin(seed) * tip,
+                            z + dz + jz * m + clump * tip * 0.7,
+                        )
+                    )
+                pts[-1] = tuple(a + (b - a) * reach for a, b in zip(pts[-2], pts[-1]))
+                r = 0.85 + 0.3 * abs(sin(seed * 5.3))
+                strand(drift, shades[seed % 3], pts, [r * v for v in (0.02, 0.034, 0.035, 0.03, 0.017, 0.0015)], 10)
+        # Comb the crown over from the part, so neither scalp nor skullcap shows between the halves.
+        for j in range(13):
+            z = 0.205 - j * 0.0285
+            for k in range(2):
+                seed = j * 2 + k + (side > 0) * 37
+                along = z + 0.017 * k
+                pts = []
+                for q in range(6):
+                    x = -0.02 + 0.066 * q
+                    drop = along - 0.018 * q * (q / 5) + 0.008 * sin(seed * 1.7 + q)
+                    pts.append((side * x, scalp(x, drop) + 0.012 + 0.008 * sin(seed * 2.9 + q * 0.8), drop))
+                r = 0.9 + 0.25 * abs(sin(seed * 4.1))
+                strand(drift, shades[seed % 3], pts, [r * v for v in (0.024, 0.033, 0.036, 0.034, 0.026, 0.004)], 8)
+        # Loose wisps fall from the part over the forehead.
+        for k in range(2):
+            strand(
+                drift,
+                "211425",
+                [
+                    (side * 0.02, 0.33, 0.27),
+                    (side * (0.07 + 0.04 * k), 0.33, 0.33),
+                    (side * (0.12 + 0.05 * k), 0.24 - 0.02 * k, 0.35),
+                    (side * (0.15 + 0.06 * k), 0.13 - 0.03 * k, 0.335),
+                    (side * (0.17 + 0.07 * k), 0.06 - 0.03 * k, 0.32),
+                ],
+                [0.012, 0.016, 0.014, 0.009, 0.001],
+                8,
+            )
+        # Forelocks at the part, split into fine strands.
+        for k in range(3):
+            o = k - 1
+            strand(
+                drift,
+                "352030" if k != 1 else hair,
+                [
+                    (0, 0.301, 0.274),
+                    (side * 0.121, 0.342 + 0.012 * o, 0.291 - 0.01 * o),
+                    (side * 0.241, 0.212 + 0.015 * o, 0.241 - 0.01 * o),
+                    (side * 0.295, 0.144 + 0.02 * o, 0.201),
+                    (side * (0.382 + 0.015 * o), 0.125 + 0.03 * o, 0.215),
+                ],
+                [0.015, 0.035, 0.03, 0.02, 0.001],
+            )
+    # Down the back from the crown to the nape, in two overlapping layers with loose ends.
+    for layer, count in [(0, 19), (1, 18)]:
+        for i in range(count):
+            u = 2 * i / (count - 1) - 1
+            seed = i + 40 * layer
+            a = 1.62 * u
+            long = (2.32 if layer == 0 else 2.05) + 0.12 * sin(seed * 2.7)
+            pts = []
+            for q in range(8):
+                f = q / 7
+                b = 0.1 + (long - 0.1) * f
+                turn = a + 0.07 * sin(seed * 1.9 + 3 * f) * f
+                out = 1.015 + 0.02 * layer + 0.09 * max(0, f - 0.7) / 0.3
+                pts.append((0.413 * out * sin(b) * sin(turn), 0.11 + 0.385 * out * cos(b), -0.123 - 0.31 * out * sin(b) * cos(turn)))
+            r = 0.9 + 0.25 * abs(sin(seed * 5.3))
+            strand(drift, shades[seed % 3], pts, [r * v for v in (0.014, 0.034, 0.045, 0.05, 0.05, 0.045, 0.03, 0.002)], 8)
+
+
 for guide in [True, False]:
     man = pivot("Guide" if guide else "Crownless", (1.24, 1.54 if guide else 0.571, 0))
     face(man, True)
     if guide:
-        ball(man, hair, (0, 0.11, -0.123), (0.413, 0.385, 0.31))
-        # Locks hug the skull from the hairline, then leave it as trailing
-        # wisps that drift behind the floating head.
-        # The original swept silhouette (up from the part, out over the ears,
-        # flicking up at the ends), built from bundles of fine strands that
-        # separate toward the tips instead of a few solid tubes.
-        drift = hair_pivot("Drift", (0, 0.31, 0.05), man)
-        shades = [hair, "211425", "2C1C2B"]
-        for side in [-1, 1]:
-            for j in range(10):
-                z = 0.26 - j * 0.0383
-                for k in range(6):
-                    o = (k - 2.5) / 2.5
-                    seed = j * 6 + k + (side > 0) * 61
-                    # Each strand takes its own path so the layers interleave
-                    # rather than stacking; ends gather into a few soft clumps.
-                    jy, jx, jz = 0.022 * sin(seed * 2.3), 0.03 * sin(seed * 1.3), 0.02 * sin(seed * 3.7)
-                    clump = (round((j + 1.5 * o) / 3.4) * 3.4 - j) * 0.0383
-                    reach = 0.8 + 0.2 * abs(sin(seed * 3.1))
-                    pts = []
-                    for q, (x, y, dz) in enumerate(
-                        [(0, 0.31, 0), (0.152, 0.394, 0), (0.328, 0.314, 0), (0.381, 0.112, -0.031), (0.46, 0.08, -0.103), (0.491, 0.178, -0.122)]
-                    ):
-                        f = q / 5
-                        m = sin(pi * f)
-                        tip = max(0, f - 0.5) * 2
-                        pts.append(
-                            (
-                                side * (x + jx * m),
-                                y + (0.05 * o + jy) * m * (1 - tip) + 0.025 * sin(seed) * tip,
-                                z + dz + jz * m + clump * tip * 0.7,
-                            )
-                        )
-                    pts[-1] = tuple(a + (b - a) * reach for a, b in zip(pts[-2], pts[-1]))
-                    r = 0.85 + 0.3 * abs(sin(seed * 5.3))
-                    strand(drift, shades[seed % 3], pts, [r * v for v in (0.02, 0.034, 0.035, 0.03, 0.017, 0.0015)], 10)
-            # Loose wisps fall from the part over the forehead.
-            for k in range(2):
-                strand(
-                    drift,
-                    "211425",
-                    [
-                        (side * 0.02, 0.33, 0.27),
-                        (side * (0.07 + 0.04 * k), 0.33, 0.33),
-                        (side * (0.12 + 0.05 * k), 0.24 - 0.02 * k, 0.35),
-                        (side * (0.15 + 0.06 * k), 0.13 - 0.03 * k, 0.335),
-                        (side * (0.17 + 0.07 * k), 0.06 - 0.03 * k, 0.32),
-                    ],
-                    [0.012, 0.016, 0.014, 0.009, 0.001],
-                    8,
-                )
-            # Forelocks at the part, split into fine strands.
-            for k in range(3):
-                o = k - 1
-                strand(
-                    drift,
-                    "352030" if k != 1 else hair,
-                    [
-                        (0, 0.301, 0.274),
-                        (side * 0.121, 0.342 + 0.012 * o, 0.291 - 0.01 * o),
-                        (side * 0.241, 0.212 + 0.015 * o, 0.241 - 0.01 * o),
-                        (side * 0.295, 0.144 + 0.02 * o, 0.201),
-                        (side * (0.382 + 0.015 * o), 0.125 + 0.03 * o, 0.215),
-                    ],
-                    [0.015, 0.035, 0.03, 0.02, 0.001],
-                )
+        swept_hair(man, "Drift")
         form(
             man,
             "188E92",
@@ -756,6 +800,114 @@ for guide in [True, False]:
     else:
         for side in [-1, 1]:
             ball(man, gold, (side * 0.34, -0.126, 0.051), (0.027, 0.04, 0.026))
+
+# The body he left behind, whole. Same height and frame as the girl, with elbows
+# for gesturing. "Boy" wears the swept hair and the sprout on their own pivots, so one
+# model plays him combed, bald, and mended.
+boy = pivot("Boy", (3.2, 0, 2.4))
+boy_head = pivot("BoyHead", (0, 1.45, 0), boy)
+boy_head.scale = (1.17, 1.17, 1.13)
+face(boy_head, True)
+for side in [-1, 1]:
+    ball(boy_head, gold, (side * 0.34, -0.126, 0.051), (0.027, 0.04, 0.026))
+swept_hair(pivot("BoyHair", (0, 0, 0), boy_head), "BoyDrift")
+sprout = pivot("BoySprout", (0.015, 0.385, 0.0), boy_head)
+curl(sprout, "4E9A3C", [(0, -0.02, 0), (0.012, 0.07, 0.004), (-0.006, 0.15, 0.0)], [0.016, 0.013, 0.009])
+for side, lift, reach in [(-1, 0.11, 0.115), (1, 0.145, 0.14)]:
+    leaf = pivot("BoyLeaf" + str(side), (0, lift, 0), sprout)
+    for c, w, d in [("6CC24A", 0.05, 0), ("B9F07A", 0.018, 0.012)]:
+        curl(leaf, c, [(0, 0, d), (side * reach * 0.5, 0.055, 0.012 + d), (side * reach, 0.05, 0.01 + d)], [0.006, w, 0.001], 10)
+limb(boy_head, "7E4530", [(0, -0.29, 0), (0, -0.36, 0)], [0.1, 0.11])
+
+
+def folds(p, color, rows, n=9, depth=0.02):
+    """A cloth sleeve around the body with a soft, uneven hem."""
+    surface(p, color, [
+        [(w * cos(a) * (1 + depth * cos(n * a)), y + 0.01 * sin(4 * a), z + d * sin(a) * (1 + depth * cos(n * a)))
+         for a in (2 * pi * i / 72 for i in range(72))]
+        for y, w, d, z in rows
+    ])
+
+
+# Plum trousers under a cream shirt, and the spirit's own teal and gold on top.
+folds(boy, "3A2A4C", [(0.5, 0.2, 0.17, 0), (0.6, 0.262, 0.212, 0), (0.7, 0.26, 0.2, 0)])
+folds(boy, "F3E3C3", smooth_path([
+    (0.585, 0.293, 0.243, -0.01), (0.64, 0.3, 0.246, -0.01), (0.8, 0.277, 0.222, 0),
+    (1.0, 0.262, 0.2, 0), (1.12, 0.235, 0.18, 0), (1.17, 0.13, 0.12, 0),
+]))
+folds(boy, "167F86", smooth_path([
+    (0.66, 0.332, 0.272, -0.012), (0.72, 0.324, 0.266, -0.012), (0.88, 0.299, 0.243, 0),
+    (1.04, 0.296, 0.225, 0), (1.13, 0.255, 0.198, 0), (1.17, 0.15, 0.14, 0),
+]))
+folds(boy, gold, [(0.657, 0.336, 0.276, -0.012), (0.679, 0.336, 0.276, -0.012)])
+limb(boy, "6B3B2C", [(0, 0.79, 0), (0, 0.835, 0)], [0.001, 0.001])
+folds(boy, "6B3B2C", [(0.775, 0.322, 0.264, -0.004), (0.832, 0.315, 0.257, -0.003)])
+ball(boy, gold, (0.0, 0.803, 0.262), (0.05, 0.038, 0.016))
+ball(boy, "6B3B2C", (0.0, 0.803, 0.272), (0.03, 0.02, 0.012))
+# The open front of the vest shows a stripe of shirt between two gold edges.
+limb(boy, "F3E3C3", [(0, 1.12, 0.176), (0, 1.0, 0.212), (0, 0.86, 0.226)], [0.075, 0.056, 0.02], 12)
+for side in [-1, 1]:
+    curl(boy, gold, [(side * 0.098, 1.13, 0.19), (side * 0.06, 1.0, 0.247), (side * 0.012, 0.85, 0.262)], [0.012, 0.012, 0.01], 8)
+# A short cowl, cut like the spirit's collar.
+ball(boy, "0F6A73", (0, 1.13, 0.005), (0.273, 0.086, 0.222), 28)
+ball(boy, "22A6A2", (0, 1.158, 0.012), (0.228, 0.063, 0.194), 28)
+ball(boy, teal, (0, 1.093, 0.224), (0.042,) * 3)
+for side in [-1, 1]:
+    curl(boy, gold, [(side * 0.22, 1.128, 0.139), (side * 0.115, 1.091, 0.209), (0, 1.07, 0.23)], [0.012, 0.011, 0.007], 8)
+for side, label in [(-1, "BoyNear"), (1, "BoyFar")]:
+    leg = pivot(label + "Leg", (side * 0.128, 0.6, 0), boy)
+    limb(leg, "3A2A4C", [(0, 0.04, 0), (0, -0.18, 0), (0, -0.36, 0.0)], [0.125, 0.11, 0.098], 14)
+    limb(leg, "56406C", [(0, -0.335, 0), (0, -0.375, 0)], [0.108, 0.108], 14)
+    boot = pivot(label + "Boot", (0, -0.35, 0), leg)
+    limb(boot, "905039", [(0, 0.03, 0), (0, -0.09, 0)], [0.066, 0.062], 12)
+    limb(boot, "2B5C57", [(0, -0.06, 0), (0, -0.19, 0)], [0.083, 0.088], 14)
+    ball(boot, "2B5C57", (0, -0.192, 0.052), (0.096, 0.075, 0.146), 20)
+    ball(boot, "22333F", (0, -0.224, 0.055), (0.101, 0.026, 0.152), 20)
+    limb(boot, gold, [(0, -0.062, 0), (0, -0.083, 0)], [0.09, 0.091], 14)
+    arm = pivot(label + "Arm", (side * 0.27, 1.075, 0), boy)
+    limb(arm, "F3E3C3", [(0, 0.03, 0), (side * 0.028, -0.09, 0.0), (side * 0.036, -0.185, 0.0), (side * 0.036, -0.205, 0)], [0.07, 0.092, 0.09, 0.074], 14)
+    limb(arm, "DDBE8E", [(side * 0.035, -0.17, 0), (side * 0.036, -0.2, 0)], [0.096, 0.094], 14)
+    fore = pivot(label + "Fore", (side * 0.036, -0.185, 0), arm)
+    limb(fore, "905039", [(0, 0.02, 0), (0, -0.09, 0.008), (0, -0.18, 0.012)], [0.06, 0.055, 0.047], 12)
+    limb(fore, "0F6A73", [(0, -0.118, 0.01), (0, -0.168, 0.012)], [0.058, 0.057], 12)
+    limb(fore, gold, [(0, -0.166, 0.012), (0, -0.177, 0.012)], [0.06, 0.06], 12)
+    ball(fore, "905039", (0, -0.226, 0.02), (0.062, 0.068, 0.066))
+    ball(fore, "905039", (-side * 0.045, -0.212, 0.05), (0.028, 0.036, 0.028), 12)
+    for j in range(3):
+        ball(fore, "9A5840", (side * (0.03 - 0.03 * j), -0.27, 0.036), (0.022, 0.03, 0.026), 10)
+
+# The branch before and after its lodger: warm wood and plain leaves, in the staff's frame.
+branch = pivot("Branch", (4.6, 1, 2.4))
+limb(branch, "A86031", path, [0.048, 0.039, 0.048, 0.061, 0.039, 0.011], 8, False)
+limb(branch, "C98A52", [(x - 0.037, y, z) for x, y, z in path], [0.008] * 6, 6)
+limb(branch, "CF8651", [path[3], (0.02, 0.538, 0.481), (0.02, 0.622, 0.431)], [0.046, 0.021, 0.004])
+for i in range(3):
+    limb(branch, ("5E9A3E", "7DB84C", "4C8538")[i], [
+        path[4], (-0.024, 0.643 + 0.068 * i, 0.847 - i * 0.122), (0, 0.62 + 0.12 * i, 0.943 - i * 0.185),
+    ], [0.008, 0.043, 0.002])
+
+# Hand props for the scenes. Each sits at its own origin, ready to be held.
+razor = pivot("Razor", (5.6, 1, 2.4))
+limb(razor, "7A3F2B", [(0, -0.16, 0), (0, 0.02, 0)], [0.018, 0.022], 10)
+limb(razor, gold, [(0, 0.01, 0), (0, 0.04, 0)], [0.026, 0.026], 10)
+surface(razor, "DDF3FF", [[(x, y, z) for x, z in ((-0.012, -0.012), (0.012, -0.012), (0.004, 0.085), (-0.004, 0.085))] for y in (0.04, 0.24)], False)
+comb = pivot("Comb", (6.1, 1, 2.4))
+limb(comb, "E8B25A", [(-0.11, 0, 0), (0.11, 0, 0)], [0.02, 0.02], 10)
+for i in range(9):
+    limb(comb, "FFDB94", [(-0.096 + i * 0.024, 0, 0), (-0.096 + i * 0.024, -0.085, 0)], [0.008, 0.004], 6)
+bird = pivot("Bird", (6.6, 1, 2.4))
+ball(bird, "2D6FB8", (0, 0.075, 0), (0.07, 0.066, 0.092))
+ball(bird, "FFD37A", (0, 0.055, 0.03), (0.055, 0.047, 0.066))
+ball(bird, "3B86D6", (0, 0.155, 0.055), (0.056, 0.054, 0.054))
+limb(bird, "FF9A3C", [(0, 0.15, 0.1), (0, 0.143, 0.147)], [0.018, 0.001], 8)
+limb(bird, "1E4E8C", [(0, 0.08, -0.07), (0, 0.11, -0.19)], [0.034, 0.02], 8)
+for side in [-1, 1]:
+    ball(bird, ink, (side * 0.036, 0.168, 0.09), (0.013, 0.015, 0.011), 10)
+    ball(bird, "FFFFFF", (side * 0.038, 0.174, 0.099), (0.005,) * 3, 6)
+    limb(bird, "FF9A3C", [(side * 0.022, 0.025, 0), (side * 0.024, -0.005, 0.01)], [0.006, 0.006], 6)
+    wing = pivot("BirdWing" + str(side), (side * 0.058, 0.098, 0.01), bird)
+    ball(wing, "1E4E8C", (side * 0.012, -0.018, -0.03), (0.02, 0.043, 0.082), 14)
+
 tower = pivot("Sentinel", (4.13, 0, 0))
 # The sentinel faces local +Z. Keep the shell and the exposed seed at
 # opposite ends of the silhouette, even when seen nearly side-on.

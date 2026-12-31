@@ -9,12 +9,13 @@ export const hints = [
   "Every creature waits on the next bank. Beyond it the wood is burning.",
   "Break the shards, then attack the exposed head.",
 ];
+export const names = ["Cinder Skitter", "Rime Lantern", "Root Sentinel", "Leafback", "Storm Orchid"];
 export const intros = [
-  "Cinder Skitter! J cracks its crust. Leap past its charge, clear of the fire.",
-  "Rime Lantern! K splits the ice. J swats icicles, or jump to strike.",
-  "Sentinel! Shift through its windup, turn and hit the back seed.",
-  "Leafback! Dodge the leap. Strike when its shield drops.",
-  "Storm Orchid! L breaks its GUARD. Dodge the marked bolt, strike when OPEN.",
+  "J cracks its crust. Leap past its charge, clear of the fire.",
+  "K splits the ice. J swats icicles, or jump to strike.",
+  "Shift through its windup, turn and hit the back seed.",
+  "Dodge the leap. Strike when its shield drops.",
+  "L breaks its GUARD. Dodge the marked bolt, strike when OPEN.",
 ];
 export type Kind = 0 | 1 | 2 | 3 | 4;
 export const species = ["Skitter", "Lantern", "Sentinel", "Leafback", "Orchid"] as const;

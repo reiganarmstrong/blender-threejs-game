@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Simulation, bossHP, shroudTime, type Effect, type Power } from "../src/game/Simulation";
 import { icicleFall, sunk } from "../src/game/Boss";
-import { beats, handX, rounds, scenes, type Act } from "../src/game/Finale";
+import { beats, handX, rounds, scenes, toss, type Act } from "../src/game/Finale";
 import { arena, end, shrines } from "../src/game/level";
 import { duelist, type Habits } from "./pilot";
 
@@ -353,26 +353,25 @@ test("the finale runs from the first gasp to the morning without a jolt, and alw
   expect(quickest.boss).toBeLessThan(0.15);
   expect(quickest.gloom).toBeLessThan(0.02);
   // Every beat is announced once and in its place.
-  const story = ["falter", "inhale", "mane", "knock", "growl", "gift", "radiance", "ready", "clash", "gather", "leap", "sever", "moths", "plop", "sniff", "lick", "sprout", "beam", "win"];
+  const story = ["falter", "inhale", "mane", "knock", "growl", "gift", "radiance", "ready", "clash", "gather", "leap", "sever", "moths", "plop", "sniff", "lick", "peek", "whole", "sprout", "bolt", "chew", "win"];
   expect(heard.filter((fx) => story.includes(fx))).toEqual(story);
   for (const [fx, times] of [["loom", 2], ["sweep", 2], ["stir", 2], ["orb", 3], ["hurl", 3], ["parry", 3], ["burst", 3], ["blossom", 3]] as const)
     expect(heard.filter((h) => h === fx).length, fx).toBe(times);
   expect(heard).not.toContain("hurt");
   expect(game.hp).toBe(5);
-  const total = Object.values(spent).reduce((a, b) => a + b);
-  expect(total).toBeGreaterThan(65);
-  expect(total).toBeLessThan(90);
-  expect(spent.fall).toBeCloseTo(scenes.fall, 0);
-  // He is small, freed and beside them through the dawn; the dawn form fades.
+  // The fight itself keeps its pace; the reunion takes the time its lines need.
+  const { free, ...struggle } = spent;
+  const total = Object.values(struggle).reduce((a, b) => a + b);
+  expect(total).toBeGreaterThan(50);
+  expect(total).toBeLessThan(75);
+  expect(free).toBeCloseTo(scenes.free, 0);
+  expect(spent.fall).toBeCloseTo(scenes.fall + toss.for, 0);
+  // He is whole and beside them, and the dawn form has faded.
   expect(finale.freed).toEqual({ x: game.boss.x, y: game.boss.y });
   expect([finale.gloom, finale.mane, finale.scene]).toEqual([0, 0, false]);
   expect(finale.swell).toBeLessThan(0.5);
-  for (let i = 0; i < 120 * 7; i++) game.step(dt, 0, false);
   expect(finale.light).toBe(0);
-  expect(game.resting).toBe(true);
-  expect(Math.abs(game.dog.x - game.boss.x)).toBeGreaterThan(0.8);
-  expect(Math.abs(game.x - game.boss.x)).toBeGreaterThan(2);
-  expect(Math.abs(game.x - game.boss.x)).toBeLessThan(4);
+  expect(game.story.scene).toBe("credits");
 });
 
 test("in the fall she is thrown to her knees and the hound comes to stand before her", () => {
@@ -575,7 +574,7 @@ test("holding jump skips a scene into the state it would have ended in", () => {
         expect(game.finale.skipping).toBeGreaterThan(0.2);
         for (let i = 0; i < 90 && !over(); i++) game.step(dt, 0, true);
         expect(over()).toBe(true);
-      } else play(game, nothing, over, 20);
+      } else play(game, nothing, over, 60);
       const state = snapshot(game);
       if (game.won) for (let i = 0; i < 400; i++) game.step(dt, 0, false);
       else play(game, duelist(), () => game.won);

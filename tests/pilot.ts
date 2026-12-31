@@ -109,7 +109,7 @@ export function pilot(game: Simulation): number | null {
   return null;
 }
 
-// What a player sees of the Unhaired at one moment.
+// What a player sees of Bald Boy at one moment.
 function glimpse(game: Simulation) {
   const { boss: b, finale: f } = game;
   return {
@@ -125,7 +125,7 @@ function glimpse(game: Simulation) {
   };
 }
 export interface Habits { struggle?: "mash" | "hold" | "nothing"; idle?: Finale["act"][]; misses?: number }
-// Fights the Unhaired through to the morning on what it saw `delay` seconds ago.
+// Fights Bald Boy through to the morning on what it saw `delay` seconds ago.
 // It knows where its own feet are, how fast things were moving, and the rhythm of a warning.
 export function duelist(delay = 0, habits: Habits = {}) {
   const seen: ReturnType<typeof glimpse>[] = [];

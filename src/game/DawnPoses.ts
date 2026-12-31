@@ -17,7 +17,7 @@ export class DawnPoses {
   private rest: T.Vector3;
   private tongue: T.Mesh;
   // Weights that follow play rather than a scene's clock.
-  private held = { kneel: 0, knee: 0, guard: 0, ready: 0, brace: 0, leap: 0, laugh: 0, beside: 0, lean: 0 };
+  private held = { kneel: 0, knee: 0, guard: 0, ready: 0, brace: 0, leap: 0, laugh: 0, beside: 0 };
   // How strongly the spirit shows while it gives its light away, or null outside that moment.
   spirit: { size: number; bow: number } | null = null;
   constructor(
@@ -177,7 +177,7 @@ export class DawnPoses {
       this.at("Head").rotation.x += 0.24 * relief;
       this.at("FarArm").rotation.x += 0.1 * relief;
     }
-    const laugh = ease("laugh", act === "free" && still ? span(now, free.lick + 0.35, free.lick + 0.9, free.sprout + 0.2, free.sprout + 1) : 0, 7);
+    const laugh = ease("laugh", act === "free" && still ? span(now, free.lick + 0.35, free.lick + 0.9, free.wipe + 0.2, free.wipe + 1.1) : 0, 7);
     if (laugh > 0.002) {
       const shake = sin(t * 17) * (0.55 + 0.45 * sin(t * 2.7));
       hero.rotation.x += (-0.07 + 0.022 * shake) * laugh;
@@ -192,13 +192,7 @@ export class DawnPoses {
 
     this.hound(s, t, now, act, inFall, ease);
 
-    // Morning: she tips her head toward him, and he leans his in to her.
-    const together = ease("lean", s.resting ? 1 : 0, 2.2);
-    if (together > 0.002) {
-      const side = Math.sign(s.dog.x - s.x) || 1;
-      this.at("Head").rotation.z += 0.13 * together * side;
-      this.at("Muzzle").rotation.z = -0.16 * together * side;
-    } else this.at("Muzzle").rotation.z = 0;
+    this.at("Muzzle").rotation.z = 0;
 
     // The spirit keeps out of the last act until its light is needed.
     const shown = span(inFall, fall.gift - 1, fall.gift - 0.45, fall.radiance + 0.5, fall.radiance + 1.5);
@@ -258,13 +252,13 @@ export class DawnPoses {
       this.at("Jaw").rotation.x = max(this.at("Jaw").rotation.x, 0.45 * k);
     }
     // He comes round the far side of the little one, so neither face hides the other.
-    dog.position.z -= 0.72 * ease("beside", act === "free" ? smooth(now, 0.6, 2.4) : 0, 5);
+    dog.position.z -= 0.72 * ease("beside", act === "free" ? smooth(now, 0.6, 2.4) * (1 - smooth(now, beats.free.sprout, beats.free.groove)) : 0, 5);
     if (act !== "free") return;
     const b = beats.free;
     const near = calm ? 1 : 0.2;
     const sniff = span(now, b.sniff, b.sniff + 0.4, b.lick - 0.2, b.lick + 0.1) * near;
-    const lick = span(now, b.lick, b.lick + 0.3, b.sprout - 0.35, b.sprout) * near;
-    const wonder = smooth(now, b.sprout, b.sprout + 0.5);
+    const lick = span(now, b.lick, b.lick + 0.3, b.wipe - 0.25, b.wipe) * near;
+    const wonder = span(now, b.wipe, b.wipe + 0.5, b.embrace + 1, b.whole);
     const muzzle = this.at("Muzzle").rotation;
     // Three quick breaths and a pause, nose travelling over him.
     const nose = sin(t * 23) * max(0, sin(t * 4.2));
@@ -283,7 +277,7 @@ export class DawnPoses {
     this.tongue.scale.set(0.062, 0.018, 0.05 + 0.12 * out);
     this.tongue.rotation.set(0.35 - 0.95 * sweep, 0, 0);
     dog.position.y += 0.018 * abs(sin(t * 11)) * lick;
-    // Then he tilts his head at the flower.
+    // Then he tilts his head at the pair of them.
     muzzle.z = 0.3 * wonder;
     muzzle.x += 0.06 * wonder + 0.03 * cos(t * 2) * wonder;
   }

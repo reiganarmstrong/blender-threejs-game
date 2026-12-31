@@ -1,7 +1,9 @@
 import * as T from "three";
 import { bossHP, clamp, windTime, type Simulation } from "./Simulation";
 import { entrance } from "./Boss";
-import { beats, handX, scenes } from "./Finale";
+import { beats, handX, scenes, toss } from "./Finale";
+import { landed } from "./Story";
+import { scripts } from "./Script";
 import { clashPoint } from "./Radiance";
 import { coat, look, order, sprouting, veil } from "./BossLook";
 import { BossFace, type Feeling, type Mood } from "./BossFace";
@@ -14,6 +16,8 @@ const smooth = (v: number, a = 0, b = 1) => {
   const k = clamp((v - a) / (b - a), 0, 1);
   return k * k * (3 - 2 * k);
 };
+const swell = (t: number, a: number, b: number, c: number, d: number) => smooth(t, a, b) * (1 - smooth(t, c, d));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const turnTime = 1.15; // How long a new power takes to climb through him.
 
 // A number on a spring.
@@ -34,7 +38,7 @@ class Spring {
   }
 }
 
-/** The Unhaired, from his first smirk to the flower on his head. Drawn only from the simulation's state. */
+/** Bald Boy with all his magic about him, from his first smirk until he is only himself again. Drawn only from the simulation's state. */
 export class BossView extends T.Group {
   readonly head = new T.Vector3(); // The middle of his face, in the world.
   size = 1; // 1 through the fight, 2 in the dark, 0.3 at the end.
@@ -54,8 +58,6 @@ export class BossView extends T.Group {
   private hoops: T.Object3D[] = [];
   private grown: { mesh: T.Mesh; gate: { value: number } }[] = [];
   private roots = { drag: { value: new T.Vector3() }, floor: { value: -9 } };
-  private sprout!: T.Mesh;
-  private nest!: T.Mesh;
   private yaw = new Spring();
   private pitch = new Spring();
   private lean = new Spring();
@@ -175,12 +177,6 @@ export class BossView extends T.Group {
     this.motes.frustumCulled = false;
     this.regalia.add(this.motes);
 
-    const leaf = coat({ key: "leaf", kind: "leaf", extra: { gone: { value: 0 } } });
-    this.sprout = part("Sprout", leaf, this.skull);
-    this.sprout.position.set(0, 1.4, 0.05);
-    this.nest = part("Nest", leaf, this.body);
-    this.nest.position.set(0, -1.12, 0);
-
     this.tilt.add(this.regalia, this.skull);
     this.body.add(this.tilt);
     this.hands = new BossHands(model, this.body, this);
@@ -205,7 +201,7 @@ export class BossView extends T.Group {
 
   draw(s: Simulation, t: number, dt: number) {
     const b = s.boss, f = s.finale, act = f.act;
-    this.visible = s.fighting || !!f.freed;
+    this.visible = (s.fighting || !!f.freed) && !(landed(s) && f.time > scripts.reunion.at.lick);
     if (!this.visible) {
       this.seen = false;
       return;
@@ -294,6 +290,7 @@ export class BossView extends T.Group {
     const flash = max(0, b.flash > 0 ? 1 : 0, 1.3 * exp(-(s.time - f.struckAt) * 4) * +(s.time >= f.struckAt), severed > 0 ? 1.6 * exp(-severed * 3) : 0);
     look.flash.value = this.reduced.matches ? min(0.4, flash) : flash;
 
+    this.body.visible = !landed(s);
     this.place(s, t, dt, snap, since, small, severed, come);
     this.express(s, t, dt, snap, small, severed, come);
     this.gesture(s, t, dt, snap, since, severed, come);
@@ -304,6 +301,7 @@ export class BossView extends T.Group {
     m.visible = act === "fall" ? f.mane > 0.001 : act === "dark" || act === "clash" || ((act === "cut" || act === "free") && severed < 4.2);
     u.grown.value = growing;
     u.kept.value = act === "dark" || act === "clash" ? 1.1 * f.mane : 1.1;
+    u.toss.value = this.flaunt(f);
     u.cut.value = max(0, severed);
     u.rage.value = look.surge.value;
     u.draw.value = act === "clash" ? 0.5 * smooth(f.time, 0.4, 1.8) : f.phase === "wind" && act === "dark" ? 0.6 * smooth(s.time - f.phaseAt, 0, 0.9) : 0;
@@ -331,6 +329,10 @@ export class BossView extends T.Group {
     this.seen = true;
   }
 
+  // The great toss of the hair, and the letting go.
+  private flaunt(f: Simulation["finale"]) {
+    return f.act === "fall" ? smooth(f.vanity, 0.35, 0.95) * (1 - smooth(f.time, toss.at + 0.15, toss.at + 1)) : 0;
+  }
   // Where his weight is.
   private place(s: Simulation, t: number, dt: number, snap: boolean, since: number, small: number, severed: number, come: number) {
     const b = s.boss, f = s.finale, { body, tilt, skull } = this;
@@ -381,7 +383,10 @@ export class BossView extends T.Group {
       lean = 0.12 * sin(t * 2.4) * (1 - smooth(f.time, 1, 2)) ;
       pitch = 0.32 * (1 - smooth(f.time, 1, 1.6)) - 0.42 * inhale + 0.5 * smooth(f.time, 3.9, 4.2) * (1 - smooth(f.time, 4.25, 4.6)) - 0.5 * erupt;
       squash = 0.08 * inhale - 0.15 * smooth(f.time, 3.9, 4.25) * (1 - smooth(f.time, 4.3, 4.5)) + 0.1 * erupt;
-      ox = 0.04 * (inhale + 2 * erupt) * sin(t * 53) * quake;
+      const calm = f.vanity > 0 ? 1 - smooth(f.vanity, 0, 0.3) * +(f.time <= toss.at) : 1, flick = swell(f.vanity, 0.15, 0.35, 0.4, 0.9);
+      lean -= 0.45 * flick;
+      pitch = pitch * calm + 0.1 * (1 - calm) - 0.2 * flick;
+      ox = 0.04 * (inhale + 2 * erupt * calm) * sin(t * 53) * quake;
       oy = 0.03 * (inhale + erupt) * sin(t * 47) * quake;
     } else if (f.act === "dark") {
       pitch = f.phase === "reel" ? -0.3 : f.phase === "wind" ? -0.12 : 0.1;
@@ -398,19 +403,16 @@ export class BossView extends T.Group {
       pitch = -0.22 * dread - (severed > 0 ? 0.4 * exp(-severed * 1.6) * cos(severed * 5) : 0);
       lean = severed > 0 ? 0.4 * exp(-severed) * sin(severed * 6) : 0;
     } else {
-      const licked = smooth(f.time, beats.free.lick, beats.free.lick + 0.25) * (1 - smooth(f.time, 7, 7.5));
-      lean = 0.16 * licked * (0.7 + 0.5 * sin(t * 11)) + 0.05 * sin(t * 1.6) * small;
-      pitch = -0.1 * licked - (s.won ? 0.02 * sin(t * 1.3) : 0);
-      const landed = f.time - beats.free.settle;
-      if (landed > 0 && !s.won) squash = -0.24 * exp(-landed * 5) * cos(landed * 17);
-      if (f.time > beats.free.beam || s.won) oy = 0.05 * abs(sin(t * 3.1)) * small * (s.won ? 0.3 : 1);
+      // Shrinking tickles.
+      lean = 0.05 * sin(t * 1.6) * small + 0.1 * small * sin(t * 13);
+      squash = 0.08 * small * sin(t * 19);
     }
     this.squash.to(squash + 0.018 * breathing, dt, 190, 0.62, snap);
     this.lean.to(lean, dt, 95, 0.75, snap);
     this.pitch.to(pitch, dt, 80, 0.8, snap);
     this.trail[0].to(this.shift.x, dt, 60, 0.7, snap);
     this.trail[1].to(this.shift.y, dt, 60, 0.7, snap);
-    const facing = f.freed ? smooth(1 - small, 0, 1) * -0.4 + (s.won ? clamp((s.x - b.x) * 0.2, -0.35, 0.35) : 0.12) : f.act ? -0.5 : clamp((s.x - b.x) * 0.128, -0.72, 0.72);
+    const facing = f.freed ? smooth(1 - small, 0, 1) * -0.4 + 0.12 : f.act ? -0.5 : clamp((s.x - b.x) * 0.128, -0.72, 0.72);
     this.yaw.to(b.action === "rush" && !f.act ? toward * 0.62 : facing, dt, 60, 0.9, snap);
 
     // Always behind her, and well back while she leaps across him, so nothing of his hides her.
@@ -435,14 +437,6 @@ export class BossView extends T.Group {
     const sway = this.swing.to(-this.shift.x * 0.05 - this.lean.now + 0.05 * sin(t * 2.1), dt, 70, 0.22, snap);
     this.hoops.forEach((hoop, i) => (hoop.rotation.z = clamp(sway, -1, 1) + i * 0.02));
 
-    const c = beats.free;
-    const up = f.act === "free" ? (s.won ? 1 : smooth(f.time, c.sprout, c.sprout + 0.45) + 0.35 * exp(-max(0, f.time - c.sprout - 0.3) * 4) * sin(max(0, f.time - c.sprout - 0.3) * 15)) : 0;
-    this.sprout.visible = up > 0.01;
-    this.sprout.scale.set(0.95 * min(1, up * 1.2), 1.05 * up, 0.95 * min(1, up * 1.2));
-    this.sprout.rotation.z = 0.12 * sin(t * 2.2) - this.lean.now * 0.8;
-    const bed = f.act === "free" ? (s.won ? 1 : smooth(f.time, c.settle - 0.15, c.settle + 0.4)) : 0;
-    this.nest.visible = bed > 0.01;
-    this.nest.scale.set(1.35 * bed, 1.1 * bed, 1.35 * bed);
     body.updateMatrixWorld(true);
     this.head.set(0, 0, 0.9).applyMatrix4(skull.matrixWorld);
     this.eyes.forEach((eye, i) => eye.set((i ? 1 : -1) * 0.43, 0.04, 0.95).applyMatrix4(skull.matrixWorld));
@@ -455,19 +449,23 @@ export class BossView extends T.Group {
     if (come < 99) {
       mood = come < entrance.powers ? "hollow" : come < entrance.name + 0.25 ? "roar" : "smug";
     } else if (f.act === "fall") {
-      mood = f.time < 0.9 ? "frown" : f.time < 1.4 ? "alarm" : f.time < 3.9 ? "gasp" : f.time < 4.3 ? "wince" : f.time < 6.2 ? "roar" : "hollow";
+      mood = f.time < 0.9 ? "frown" : f.time < 1.4 ? "alarm" : f.time < 3.9 ? "gasp" : f.time < 4.3 ? "wince" : f.time < 6.2 && !f.vanity ? "roar" : "hollow";
       if (mood === "gasp") extra = { wide: 0.7 + 0.08 * sin(t * 31), open: 1.05 };
+      // For one long moment he has everything he wanted. Then it will not stop.
+      const back = f.vanity;
+      if (back > 0 && f.time <= toss.at) {
+        mood = "content";
+        extra = { lid: 0.72, arch: 0.6, open: this.murmur(s, t) };
+      } else if (back > 0 && f.time < 6.6) mood = "alarm";
     } else if (f.act === "dark")
       mood = f.phase === "reel" ? (s.time - f.phaseAt < 1.3 ? "wince" : "frown") : f.phase === "threat" ? "roar" : f.phase === "wind" ? "effort" : "hollow";
     else if (f.act === "clash") {
       mood = f.push > 0.75 ? "alarm" : "roar";
       extra = { open: 0.95 + 0.06 * sin(t * 43) };
     } else if (f.act === "cut") mood = severed > 0.12 ? "aghast" : f.time > 0.5 ? "alarm" : "roar";
-    else if (f.act === "free") {
-      const c = beats.free;
-      mood = s.won ? "content" : f.time < c.sniff ? "meek" : f.time < c.lick ? "alarm" : f.time < c.sprout - 0.3 ? "tickled" : f.time < c.sprout + 0.3 ? "meek" : "joy";
-      if (mood === "alarm") extra = { size: 1.45, open: 0.12, wide: 0.45 };
-    } else if (b.hurt > 0) mood = "frown";
+    else if (f.act === "free") mood = "meek";
+    else if (s.story.scene === "confront") ({ mood, extra } = this.talk(s, t));
+    else if (b.hurt > 0) mood = "frown";
     else if (b.exposed > 0) mood = b.exposed < 0.75 ? "effort" : "daze";
     else if (b.wince > 0) mood = "wince";
     else if (b.action === "cast") mood = "effort";
@@ -475,6 +473,8 @@ export class BossView extends T.Group {
     else if (b.action === "aim" || b.action === "rise") mood = "effort";
     else if (b.action === "sink" || b.grin > 0 || b.shards.some((p) => p.state === "wind")) mood = "sneer";
     face.feel(mood, extra);
+    // He cannot look at her and say this.
+    const shy = s.story.within("confront", "away", "entire") ? swell(s.story.since("confront", "away"), 0.05, 0.4, 3.6, 4.6) : 0;
     // His eyes find her before his head does.
     const dx = s.x - this.head.x, dy = s.y + 1 - this.head.y, d = max(2.5, Math.hypot(dx, dy));
     const wander = b.exposed > 0.75 && !f.act;
@@ -482,13 +482,35 @@ export class BossView extends T.Group {
     const k = snap ? 1 : 1 - exp(-dt * 11);
     // Where did it go?
     const lost = f.act === "cut" && severed > 0.35;
-    face.gaze.x += ((lost ? 0.25 : gx) - face.gaze.x) * k;
-    face.gaze.y += ((lost ? 1 : gy) - face.gaze.y) * k;
+    face.gaze.x += ((lost ? 0.25 : mix(gx, 0.95, shy)) - face.gaze.x) * k;
+    face.gaze.y += ((lost ? 1 : mix(gy, -0.75, shy)) - face.gaze.y) * k;
     const lit = come < 99 ? 1 - smooth(come, entrance.name, entrance.whole) : f.act === "fall" ? smooth(f.time, beats.fall.mane - 0.2, beats.fall.mane + 0.5) : f.act === "dark" || f.act === "clash" ? 1 : f.act === "cut" ? 1 - smooth(severed, 0, 0.25) : 0;
     face.burn.value = lit * (f.phase === "reel" && f.act === "dark" ? 0.55 + 0.45 * abs(sin(t * 19)) : 1) * (1 - small);
     face.update(t, dt, snap);
   }
 
+  // How far a line of his has his mouth open.
+  private murmur(s: Simulation, t: number) {
+    const { beat, reel } = s.story;
+    if (beat?.say?.[0] !== "Bald Boy" || !reel) return 0;
+    const said = min(1.8, (beat.end - beat.at) * 0.75);
+    return (0.16 + 0.34 * abs(sin(t * 8.7)) * abs(sin(t * 3.1 + 1))) * swell(reel.time, beat.at, beat.at + 0.08, beat.at + said, beat.at + said + 0.2);
+  }
+  // Old friends, talking.
+  private talk(s: Simulation, t: number): { mood: Feeling; extra: Partial<Mood> } {
+    const name = s.story.beat?.name ?? "", open = this.murmur(s, t);
+    const moods: Record<string, [Feeling, Partial<Mood>?]> = {
+      you: ["frown", { lid: 0.5 }], hello: ["frown", { lid: 0.55, scowl: 0.4 }], friends: ["smug", { lift: 0.25, curve: 0.1 }], did: ["smug", { curve: 0 }],
+      dog: ["frown", { scowl: 0.1, lid: 0.3, curve: -0.15 }], like: ["content", { lid: 0.35 }], everyone: ["content", { lid: 0.45 }],
+      // The very same eyebrow, at the very same time.
+      eyebrow: ["smug", { arch: 1.75, lid: 0.5, curve: 0.25 }], tell: ["smug", { arch: 1.5, lid: 0.42 }], sink: ["sneer", { arch: 0.9, open: 0 }],
+      shaved: ["frown"], wanted: ["frown", { lid: 0.3 }], monsters: ["smug"], walk: ["smug", { arch: 0.9 }], path: ["meek", { size: 1.1, scowl: 0 }],
+      away: ["meek", { size: 1.05, lid: 0.35 }], thought: ["meek", { size: 1.05, lid: 0.4, curve: -0.3 }], waits: ["meek", { size: 1.15 }], sorry: ["meek", { size: 1.2, lift: 0.6 }],
+      entire: ["roar"], face: ["frown", { open: 0.1, lid: 0.25 }], twitch: ["frown", { lid: 0.45 + 0.3 * +(sin(t * 31) > 0.3), curve: -0.9, scowl: 0.95 }], snap: ["roar"],
+    };
+    const [mood, extra] = moods[name] ?? ["smug"];
+    return { mood, extra: { ...extra, ...(open || mood !== "roar" ? { open: max(open, extra?.open ?? 0) } : {}), ...(name === "entire" ? { open: 0.6 + 0.4 * abs(sin(t * 7)) } : {}) } };
+  }
   // His hands say what he is about to do.
   private gesture(s: Simulation, t: number, dt: number, snap: boolean, since: number, severed: number, come: number) {
     const b = s.boss, f = s.finale, { hands } = this;
@@ -513,6 +535,20 @@ export class BossView extends T.Group {
           const ground = (0.35 - this.body.position.y) / this.size;
           p = { ...p, x: side * (1.5 + 0.75 * grip + 0.5 * up - 0.2 * last), y: ground - 1.6 + 2.5 * sin(grip * 2.3) - 0.35 * grip + (1.75 - 0.9 * last) * up, z: 0.55, roll: 0.2 + 1.15 * grip - 0.75 * up, pitch: 0.75 * grip * (1 - up) - 0.2 * up, yaw: 0, curl: 0.05 + 0.5 * grip * (1 - up) + 0.08 * up * sin(t * 27 + side) + 0.25 * last, spread: 0.6 };
           stiff = 190;
+        } else if (s.story.scene === "confront") {
+          const { story } = s, now = (name: string) => story.since("confront", name);
+          // Up to smooth down hair that is not there. He stops halfway, every time.
+          const groom = side > 0 ? max(swell(now("friends"), 0.1, 0.6, 1, 1.7), swell(now("walk"), 0.2, 0.7, 1.2, 1.9)) : 0;
+          const worry = side < 0 ? swell(now("away"), 0, 0.5, 5, 6) : 0, tantrum = swell(now("entire"), 0, 0.15, 1.6, 2.2);
+          const show = swell(now("tell"), 0, 0.4, 2, 2.8), shake = tantrum * 0.1 * sin(t * 31 + side);
+          p = {
+            ...p,
+            x: side * (2.35 - 0.6 * groom - 0.75 * worry - 1.05 * tantrum) + shake,
+            y: -1.05 + breathe(t, side) + 1.75 * groom + 0.35 * worry + 2.2 * tantrum + 0.7 * show,
+            z: 0.45 + 0.2 * worry, roll: 0.55 - 1.05 * groom - 0.35 * worry - 1.35 * tantrum + 0.35 * show, pitch: 0.1 + 0.35 * groom + 0.4 * tantrum - 0.3 * show,
+            yaw: 0.45 * worry, curl: 0.35 - 0.1 * groom + worry * (0.3 + 0.12 * sin(t * 6)) - 0.2 * show, spread: 0.35,
+          };
+          stiff = 90;
         } else if (winding && side === her) {
           const k = smooth(winding.t / windTime);
           p = { ...p, x: side * (2.2 - 0.5 * k), y: 0.2 + 0.7 * k, z: 0.5 - 0.6 * k, roll: 0.5 - 0.9 * k, pitch: -0.5 * k, curl: 0.35 + 0.35 * k, spread: 0.2 };

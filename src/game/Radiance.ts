@@ -178,7 +178,7 @@ export class Radiance extends T.Group {
     // Half open at rest, swept back at a run, wide in the air.
     const swinging = s.swing > 0 || s.special > 0 || finale.act === "clash";
     const run = clamp(abs(s.vx) / 5.3, 0, 1);
-    const wide = dash ? 0.3 : air ? (s.vy > 0 ? 1.12 : 0.98) : swinging ? 0.92 : kneeling ? 0.35 + 0.8 * smooth(L, 0.7, 1) : s.resting ? 0.34 : 0.74 - 0.2 * run;
+    const wide = dash ? 0.3 : air ? (s.vy > 0 ? 1.12 : 0.98) : swinging ? 0.92 : kneeling ? 0.35 + 0.8 * smooth(L, 0.7, 1) : 0.74 - 0.2 * run;
     this.spread = ease(this.spread, wide, air || dash ? 13 : 5);
     this.flap = ease(this.flap, dash ? 1.05 : air ? 0.32 - clamp(s.vy / 11, -1, 1) * 0.42 : 0.3 + 0.38 * run + 0.045 * sin(t * 1.7), 11);
     this.flare = ease(this.flare, (kneeling ? 0.2 : 0) + (air ? 0.07 : 0) + 0.05 * +swinging + 0.1 * surge, 6);

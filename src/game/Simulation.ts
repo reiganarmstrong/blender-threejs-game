@@ -20,8 +20,8 @@ import {
   end,
   hints,
   intros,
+  names,
   powers,
-  zones,
   shrines,
   lasting,
   type Kind,
@@ -30,7 +30,8 @@ import {
   type RiddleKind,
 } from "./level.ts";
 import { Finale } from "./Finale.ts";
-import { appear, battle, bossHP, enragedAt, freshBoss, regrow, ringSize, sunk } from "./Boss.ts";
+import { battle, bossHP, enragedAt, freshBoss, regrow, ringSize, sunk } from "./Boss.ts";
+import { encounter, Story } from "./Story.ts";
 import { Riddles } from "./Riddles.ts";
 import { SetPieces } from "./SetPieces.ts";
 
@@ -85,7 +86,7 @@ export type Effect =
   | "gust"
   | "whale"
   | "tide"
-  // The Unhaired's entrance, and his powers.
+  // Bald Boy's entrance, and his powers.
   | "arrive"
   | "eyes"
   | "assemble"
@@ -128,14 +129,55 @@ export type Effect =
   | "sniff"
   | "lick"
   | "sprout"
-  | "beam";
+  | "beam"
+  // The story, and the voices in it.
+  | "sayGirl"
+  | "saySpirit"
+  | "sayBald"
+  | "sayBoy"
+  | "toss"
+  | "ferns"
+  | "sneeze"
+  | "yelp"
+  | "tug"
+  | "fold"
+  | "wag"
+  | "stretch"
+  | "shove"
+  | "hm"
+  | "plant"
+  | "prick"
+  | "crumple"
+  | "spark"
+  | "stamp"
+  | "pluck"
+  | "warm"
+  | "slide"
+  | "pond"
+  | "scrape"
+  | "laugh"
+  | "pat"
+  | "yank"
+  | "sail"
+  | "grumble"
+  | "lock"
+  | "sob"
+  | "peek"
+  | "whole"
+  | "whine"
+  | "bolt"
+  | "chew"
+  | "skid"
+  | "sigh"
+  | "call"
+  | "cheer";
 interface Point {
   x: number;
   y: number;
 }
 // What each kind of creature is made of, deals and drops.
 export const affinity: Record<Kind, Element | null> = { 0: "Ember", 1: "Frost", 2: null, 3: null, 4: "Volt" };
-// Only the Unhaired wields the dark.
+// Only Bald Boy wields the dark.
 export type Power = Element | "Dark";
 const cues = { Ember: "ignite", Frost: "chill", Volt: "zap", Dark: "shroud" } as const;
 // Fire left on the ground, or a marked lightning strike. It bites from `at` until `until`.
@@ -436,11 +478,6 @@ export class Simulation {
   get dawn() {
     return this.won ? this.time - this.wonAt : 0;
   }
-  // The last move is over and they have found their feet. Time to look up at the tree.
-  get resting() {
-    return this.dawn > 1.1 && !!this.ground && !this.iced && abs(this.vx) < 0.3 &&
-      Math.max(this.special, this.swing, this.dash, this.dog.pounce) <= 0;
-  }
   seen = new Set<Kind>();
   private strikeDelay = 0;
   private move: Move | null = null;
@@ -537,6 +574,7 @@ export class Simulation {
   }
   readonly riddles = new Riddles(this);
   readonly pieces = new SetPieces(this);
+  readonly story = new Story(this);
   private collect() {
     this.drops = this.drops.filter(d => {
       if (d.born !== undefined && this.time - d.born < 0.32) return true;
@@ -683,7 +721,8 @@ export class Simulation {
     this.place(p, spawnX(p));
     this.dashCD = this.cleaveCD = this.howlCD = 0;
     this.deathTime = 0.45;
-    this.say("Spirit Shrine", "We're still here. So is the sweater.", 3);
+    this.story.woke();
+    this.say("Shrine", "Every heart is whole again.", 2.4);
     return true;
   }
   // Creatures inflict the same secondary effects the player borrows from them.
@@ -800,7 +839,13 @@ export class Simulation {
     } else if (!target.shockAt) target.shockAt = this.time + 0.28;
   }
   press(action: Move) {
-    if (this.won || this.finale.scene) return;
+    if (this.story.watching) {
+      // Jump is a tap or a hold, and that is told apart when it comes up again.
+      if (action === "jump") this.story.arm();
+      else this.story.tap();
+      return;
+    }
+    if (this.won) return;
     if (this.finale.act === "clash") {
       if (action !== "jump" && action !== "dash") this.finale.strain();
       return;
@@ -901,17 +946,18 @@ export class Simulation {
     this.hazards = [];
     for (const p of this.shots) p.life = Math.min(p.life, shotFade);
   }
-  // Set the pair down on the arena floor.
-  enter(x: number) {
-    this.place(this.platform, x);
+  // Set the pair down, on the arena floor unless told otherwise.
+  enter(x: number, ledge = this.platform) {
+    this.place(ledge, x);
   }
   readonly platform = terrain.find((p) => p.x === arena)!;
   win() {
-    this.say(zones[3], "He needed a little off the top. We got carried away.", 5.5);
+    this.messageTime = 0;
     this.won = true;
     this.wonAt = this.time;
     this.hush();
     this.emit("win", this.boss.x, this.boss.y);
+    this.story.begin("credits");
   }
   private tickStatus(target: Enemy | Simulation["boss"]) {
     if (target.hp <= 0) return;
@@ -1102,17 +1148,12 @@ export class Simulation {
   }
   step(dt: number, dir: number, held: boolean) {
     this.time += dt;
+    if (this.story.update(dt, held) || this.won) return;
     const { finale } = this;
     if (finale.act) {
       finale.update(dt, held);
+      if (this.won) return;
       if (finale.scene) held = true;
-    }
-    if (this.won) {
-      // Walk in from the edges, so there is room for two to sit.
-      const inward = clamp(this.x, arena + 2.4, end - 2.4) - this.x;
-      dir = this.ground && this.dawn > 0.5 && abs(inward) > 0.2 ? sign(inward) : 0;
-      held = true;
-      if (this.resting) this.face = -1; // The tree stands to the left of the arena.
     }
     while (this.impacts.length && this.time - this.impacts[0].at > 1) this.impacts.shift();
     while (this.pulses.length && this.time - this.pulses[0].at > 0.8) this.pulses.shift();
@@ -1363,7 +1404,7 @@ export class Simulation {
       }
       if (p.tip && !this.learned.has(p.tip) && this.x > p.end - 5.4 && !this.activeGate) {
         this.learned.add(p.tip);
-        this.say("Friendship Stick", p.tip, 5);
+        this.say("", p.tip, 5);
       }
       if (!support && this.vy < -4) {
         this.landing = 0.19;
@@ -1398,14 +1439,14 @@ export class Simulation {
         this.hp = this.fullHp;
         this.shots = [];
         this.emit("save", this.x, this.y + 1);
-        this.say("Spirit Shrine", hints[this.save], 5);
+        this.say("", hints[this.save], 5);
       }
       break;
     }
     // A fall costs a heart only at the out of bounds line, which the camera never follows her past.
     if (this.y < fallLine(this.x)) {
       this.damage(true);
-      if (this.safe.platform.tip && this.hp < this.fullHp) this.say("Friendship Stick", this.safe.platform.tip);
+      if (this.safe.platform.tip && this.hp < this.fullHp) this.say("", this.safe.platform.tip);
       else if (
         this.hp < this.fullHp &&
         !this.dog.stay &&
@@ -1417,7 +1458,7 @@ export class Simulation {
     }
     if (this.x > arena + 0.5 && !this.fighting) {
       this.fighting = true;
-      appear(this, this.met);
+      encounter(this, this.met);
       this.met = true;
     }
     this.carry(priorX, dt);
@@ -1434,6 +1475,7 @@ export class Simulation {
     }
     if (this.pieces.threaten(dt)) return;
     this.others(dt, held);
+    this.story.watch(dt);
   }
   // Everything that lives and moves besides the pair.
   private others(dt: number, held: boolean) {
@@ -1480,8 +1522,8 @@ export class Simulation {
     if (post) {
       dog.pounce = 0;
       dog.prey = this.braceX = null;
-      const pace = post.y === undefined ? 4.6 : 16;
-      dog.x += clamp((post.x - dog.x) * (1 - Math.exp(-dt * 9)), -dt * pace, dt * pace);
+      const pace = post.pace ?? (post.y === undefined ? 4.6 : 16);
+      dog.x += clamp((post.x - dog.x) * (1 - Math.exp(-dt * (post.pace ?? 9))), -dt * pace, dt * pace);
       const y = post.y ?? (this.ground ? this.floor(this.ground, dog.x) : 0);
       dog.y += (y - dog.y) * (1 - Math.exp(-dt * 16));
       dog.speed = (dog.x - previous) / dt;
@@ -1566,8 +1608,7 @@ export class Simulation {
       }
     } else {
       dog.face = this.face;
-      if (this.resting) x = this.x + 1.3 * (sign(dog.x - this.x) || -this.face);
-      else if (this.special > 0 && this.howling) {
+      if (this.special > 0 && this.howling) {
         x = this.x + this.face * 0.92;
         y += leap * 0.73;
       } else if (this.braceX !== null) {
@@ -1599,7 +1640,7 @@ export class Simulation {
     }
     if (this.wall && !this.ground) x = this.x - this.wall * 0.86;
     const snap = (this.special > 0 && this.howling) || this.dash > 0 || this.boost > 0;
-    const maxStep = dt * (this.resting ? 4 : snap ? 38 : this.braceX !== null ? 8 : dog.prey ? 13 : 16);
+    const maxStep = dt * (snap ? 38 : this.braceX !== null ? 8 : dog.prey ? 13 : 16);
     dog.x += clamp((x - dog.x) * (1 - Math.exp(-dt * (snap ? 31 : 16))), -maxStep, maxStep);
     if (this.ground) y += this.floor(this.ground, dog.x) - this.y;
     dog.y += (y - dog.y) * (1 - Math.exp(-dt * 27));
@@ -1630,7 +1671,7 @@ export class Simulation {
       dist = abs(dx);
     if (!this.seen.has(f.kind) && dist < 8 && abs(f.y - this.y) < 4.5) {
       this.seen.add(f.kind);
-      this.say("Friendship Stick", intros[f.kind]);
+      this.say(names[f.kind], intros[f.kind]);
     }
     if (this.time >= f.frozenUntil) f.exposed -= dt;
     f.flash -= dt;

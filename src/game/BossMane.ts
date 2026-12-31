@@ -49,10 +49,10 @@ export class Mane extends T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
   constructor() {
     super(hair(), new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: { ...look, grown: { value: 0 }, kept: { value: 1 }, cut: { value: 0 }, drag: { value: new T.Vector3() }, rage: { value: 0 }, draw: { value: 0 } },
+      uniforms: { ...look, grown: { value: 0 }, kept: { value: 1 }, cut: { value: 0 }, toss: { value: 0 }, drag: { value: new T.Vector3() }, rage: { value: 0 }, draw: { value: 0 } },
       vertexShader: `
         attribute vec3 root; attribute vec4 trait;
-        uniform float grown, kept, cut, rage, draw; uniform vec3 drag;
+        uniform float grown, kept, cut, rage, draw, toss; uniform vec3 drag;
         varying vec3 n, eye; varying vec4 lock; varying float round;
         ${powers}
         // One lock's path. It leaves the scalp, is caught by a wind that isn't there, and coils at the end.
@@ -67,6 +67,8 @@ export class Mane extends T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
                            cos(u * 4.6 - beat * 1.5 + ph * 1.3));
           p += wave * s * (.075 + .085 * w) * (1. + .5 * rage);
           p += drag * w * reach * .5;
+          // Over one shoulder, and on, and on.
+          p += vec3(2.6 + .9 * sin(ph * 3.), -.75 + .3 * sin(u * 7. - beat + ph), .25) * toss * w * s;
           // Reach forward when he gathers his strength.
           p += vec3(-.5, -.25, .35) * draw * w * s * .5;
           return p;

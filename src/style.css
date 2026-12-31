@@ -289,10 +289,6 @@ h2 {
   pointer-events: none;
   text-shadow: 0 2px 5px #020817;
 }
-#hud.done {
-  opacity: 0;
-  transition: opacity 1s 3.2s;
-}
 #vitals {
   position: absolute;
   top: 3vh;
@@ -479,29 +475,198 @@ h2 {
   color: #fff6c7;
   font-size: clamp(12px, 1.18vw, 20px);
 }
-#dialogue,
+#hint,
 #boss {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
 }
-#dialogue {
+#hint {
   bottom: 3.7vh;
-  padding: 0.68em 2em 1em;
-  background: linear-gradient(90deg, transparent, #021320ec 13%, #021320ec 87%, transparent);
-  font-size: clamp(14px, 1.34vw, 24px);
-  width: min(57vw, 680px);
+  padding: 0.42em 2.4em 0.5em;
+  background: linear-gradient(90deg, transparent, #021320b8 16%, #021320b8 84%, transparent);
+  color: #d9ece6;
+  font-size: clamp(13px, 1.12vw, 20px);
+  line-height: 1.4;
+  width: max-content;
+  max-width: min(57vw, 640px);
 }
-#hud #dialogue.high {
+#hud #hint.high {
   top: 3.7vh;
   bottom: auto;
 }
-#dialogue strong {
+#hint strong {
   display: block;
   color: var(--gold);
-  font: 700 1.4em var(--display);
-  margin-bottom: 0.16em;
+  font: 700 1.12em var(--display);
+}
+#hint strong:empty {
+  display: none;
+}
+/* Who is speaking, in ink of their own. */
+#subtitle strong,
+#bubble strong {
+  display: block;
+  color: var(--ink);
+  font: 700 1.05em var(--display);
+  letter-spacing: 0.02em;
+}
+#subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: 10.5vh;
+  width: min(88vw, 760px);
+  transform: translateX(-50%);
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(17px, 1.62vw, 29px);
+  line-height: 1.32;
+  color: #fffaf0;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 3px #000,
+    0 0 14px #000;
+}
+#bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: min(300px, 74vw);
+  padding: 0.5em 1em 0.62em;
+  text-align: left;
+  text-shadow: none;
+  font-size: clamp(14px, 1.14vw, 20px);
+  line-height: 1.32;
+  color: #fff9e8;
+  background: #06202df0;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 65%, transparent);
+  border-radius: 1.15em 1.15em 1.15em 0.4em;
+  box-shadow: 0 4px 18px #000a1866;
+  pointer-events: auto;
+}
+#bubble:after {
+  content: "";
+  position: absolute;
+  left: calc(50% + var(--tail, 0px));
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  rotate: 45deg;
+  background: #06202d;
+  border: solid color-mix(in srgb, var(--ink) 65%, transparent);
+  border-width: 0 1.5px 1.5px 0;
+}
+#bubble kbd {
+  position: absolute;
+  right: -0.7em;
+  top: -0.8em;
+  padding: 0 0.5em;
+  background: #06202d;
+  font-size: 0.74em;
+}
+/* A feeling, drawn over whoever is having it. */
+#icon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+}
+#icon svg {
+  position: absolute;
+  bottom: 0;
+  width: clamp(46px, 8.6vh, 92px);
+  height: clamp(46px, 8.6vh, 92px);
+  translate: -50%;
+  overflow: visible;
+  fill: none;
+  stroke: #0a3742;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 5px #00101c99);
+  animation: feel 1.9s both;
+}
+#icon .glow {
+  fill: #a6fff0;
+  stroke: none;
+}
+#icon .hair {
+  fill: #18997f;
+  stroke: none;
+}
+#icon .tear {
+  fill: #5cc8ff;
+  stroke: #dff8ff;
+  stroke-width: 2;
+}
+#icon .gold,
+#icon .heat {
+  stroke: #ffdf7e;
+  stroke-width: 7;
+}
+#icon .heat {
+  stroke: #ff3d2b;
+  filter: drop-shadow(0 0 2px #2b0508) drop-shadow(0 0 4px #2b0508);
+}
+#icon .dot {
+  fill: #ffdf7e;
+  stroke: none;
+}
+#icon .love {
+  fill: #ff7f96;
+  stroke: #ffe0e2;
+  stroke-width: 2;
+}
+@keyframes feel {
+  0% {
+    opacity: 0;
+    transform: translateY(35%) scale(0.4);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(-6%) scale(1.12);
+  }
+  24% {
+    transform: none;
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(-9%) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-20%);
+  }
+}
+#credits {
+  position: absolute;
+  top: 17vh;
+  left: 7vw;
+  color: #fff4da;
+  text-shadow: 0 2px 8px #10091f, 0 0 22px #10091f;
+}
+#credits > * {
+  display: block;
+  animation: card 3.7s both;
+}
+#credits span {
+  color: var(--gold);
+  font-size: clamp(14px, 1.4vw, 24px);
+}
+#credits strong {
+  font: 700 clamp(30px, 4vw, 66px) / 1.1 var(--display);
+}
+@keyframes card {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  14%,
+  84% {
+    opacity: 1;
+  }
 }
 #boss {
   top: 3vh;
@@ -591,12 +756,6 @@ h2 {
   line-height: 1;
   letter-spacing: 0.02em;
 }
-#reveal span {
-  font: italic 600 clamp(15px, 1.75vw, 28px) var(--display);
-  color: #ffe6c2;
-  padding: 0.25em 1.6em 0.35em;
-  background: radial-gradient(closest-side, #14051fd9 45%, transparent);
-}
 @keyframes reveal {
   0% {
     opacity: 0;
@@ -639,30 +798,16 @@ h2 {
 }
 /* Scenes keep only the picture, a line of text and a way out. */
 #hud.scene {
-  background: none;
+  background: linear-gradient(transparent 66%, #010a1890 92%);
 }
 .pushing #skills,
 .pushing #touch,
 .scene #vitals,
 .scene #skills,
 .scene #boss,
+.scene #hint,
 .scene #touch {
   display: none;
-}
-.scene #dialogue,
-.scene #dialogue.high {
-  top: auto;
-  bottom: 10vh;
-  width: min(86vw, 700px);
-  padding: 0;
-  background: none;
-  text-shadow:
-    0 1px 3px #000,
-    0 0 12px #000;
-}
-#hud.scene #dialogue strong {
-  font-size: 1.05em;
-  margin: 0;
 }
 #skip,
 #clash {
@@ -722,7 +867,8 @@ h2 {
   #hud #hearts i {
     animation: none;
   }
-  #reveal {
+  #reveal,
+  #icon svg {
     animation-name: still;
   }
   /* A pale veil instead of a flash. */
@@ -769,9 +915,9 @@ h2 {
   #skills span {
     font-size: 12px;
   }
-  #dialogue {
+  #hint {
     bottom: 1vh;
-    width: calc(94vw - 330px);
+    max-width: calc(94vw - 330px);
     padding-inline: 1em;
     font-size: 12px;
   }
@@ -810,12 +956,17 @@ h2 {
     align-items: flex-end;
     background: linear-gradient(transparent 38%, #1a1030e0 68%);
   }
-  #dialogue {
+  #hint {
     bottom: 19%;
-    width: 95vw;
+    max-width: 95vw;
+  }
+  #credits {
+    left: 0;
+    right: 0;
+    text-align: center;
   }
   /* Clear of the hearts, her infusion and the boons. */
-  #hud #dialogue.high {
+  #hud #hint.high {
     top: calc(3vh + 160px);
   }
   #boss {
@@ -838,7 +989,7 @@ h2 {
   #start {
     font-size: 1.15em;
   }
-  #dialogue {
+  #hint {
     font-size: 11px;
   }
   #tools button {
@@ -893,7 +1044,7 @@ h2 {
   background: #073b41eb;
   color: var(--mint);
 }
-#dialogue kbd {
+#hint kbd {
   padding: 0 0.45em;
 }
 kbd {

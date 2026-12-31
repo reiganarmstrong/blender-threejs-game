@@ -1,21 +1,24 @@
 import type { Simulation } from "./Simulation.ts";
 import { arena, end } from "./level.ts";
+import { scripts } from "./Script.ts";
 
-// The last showdown. It begins when the Unhaired's own strength runs out, and ends in the morning.
+// The last showdown. It begins when Bald Boy's own strength runs out, and ends in the morning.
 //   fall  (scene) he drinks the light out of the wood, grows a mane of darkness, and the pair take up the light
 //   dark  (play)  three rounds in the black: read his attack, then strike his dark orb back at him
 //   clash (play)  light against darkness: every press of attack pushes
 //   cut   (scene) one great stroke of light takes the mane off
-//   free  (scene) what is left is small, bald and harmless, and the morning comes
+//   free  (scene) what is left is small and bald, two become one, and the morning comes
 export type Act = "fall" | "dark" | "clash" | "cut" | "free";
-export const scenes: Record<"fall" | "cut" | "free", number> = { fall: 13, cut: 6.4, free: 10 };
+export const scenes: Record<"fall" | "cut" | "free", number> = { fall: 13, cut: 6.4, free: scripts.reunion.length };
 export const rounds = 3;
+// The fall holds here while he enjoys his hair.
+export const toss = { at: 5.3, for: 2.6 };
 // When things happen in each scene, in seconds since the act began.
 export const beats = {
   fall: { inhale: 1.5, mane: 4.3, knock: 5.5, guard: 6.3, gift: 8.5, radiance: 9, rise: 11.4, ready: 12 },
   // She is down and still on the far side of him while the mane lifts off. Only then does everything turn white.
   cut: { leap: 0.7, peak: 1.9, sever: 2.4, land: 3.1, white: 3.85 },
-  free: { moths: 0.3, settle: 2, sniff: 3, lick: 4.6, sprout: 7.4, beam: 8.4 },
+  free: scripts.reunion.at,
 };
 // In the dark: silence, his attack, the orb gathering in his hand, its flight, and his recoil when it comes back.
 export type Phase = "still" | "threat" | "wind" | "orb" | "reel";
@@ -43,6 +46,7 @@ const vast = 2.4; // His size at the height of the clash.
 export class Finale {
   act: Act | null = null;
   time = 0; // Seconds since the act began.
+  vanity = 0; // Seconds he has spent enjoying it.
   gloom = 0; // 0 the burning wood, 1 pitch black.
   light = 0; // 0 the everyday pair, 1 the dawn form.
   lit = 0; // Rounds won. Each wakes one great blossom of light in the arena.
@@ -64,10 +68,10 @@ export class Finale {
   caughtAt = -99; // The hound's light caught her last heart.
   freed: { x: number; y: number } | null = null; // The small one, from the moment the mane is off.
   // Where the hound has been told to be.
-  hound: { x: number; y?: number; face: number } | null = null;
+  hound: { x: number; y?: number; face: number; pace?: number } | null = null;
   private s: Simulation;
   private was = 0;
-  private armed = false;
+  armed = false; // Jump has been let go, or pressed again, since the scene began.
   private queue: Threat["kind"][] = [];
   private swingUntil = 0;
   private from = { x: 0, y: 0 };
@@ -79,6 +83,10 @@ export class Finale {
   // Nobody can act, and nothing can hurt.
   get scene() {
     return !this.s.won && (this.act === "fall" || this.act === "cut" || this.act === "free");
+  }
+  // The act's clock with the pause counted in.
+  get reel() {
+    return this.time + this.vanity;
   }
   get peaceful() {
     return this.scene || this.act === "clash";
@@ -108,7 +116,7 @@ export class Finale {
   private go(act: Act) {
     const { s } = this;
     this.act = act;
-    this.time = this.was = 0;
+    this.time = this.was = this.vanity = 0;
     this.skipping = 0;
     this.armed = false;
     this.from = { x: s.boss.x, y: s.boss.y };
@@ -162,12 +170,16 @@ export class Finale {
     } else if (this.act === "free") {
       this.swell = 0.3;
       this.rest(b, 1);
+      s.story.boy.x = b.x;
       if (skipped) {
         s.enter(b.x + 2.7);
-        s.dog.x = b.x + 1.4;
-        s.face = s.dog.face = -1;
+        s.dog.x = end - 1;
+        this.light = 0;
+        s.dog.face = -1;
+        s.face = 1;
       }
       this.hound = null;
+      this.skipping = 0;
       s.win();
     }
   }
@@ -182,45 +194,39 @@ export class Finale {
     const { s } = this,
       b = s.boss;
     this.was = this.time;
-    this.time += dt;
+    const before = this.reel;
+    if (this.act === "fall" && this.time + dt > toss.at && this.vanity < toss.for) {
+      this.time = toss.at;
+      this.vanity += dt;
+    } else this.time += dt;
     const t = this.time;
     b.flash -= dt;
     b.hurt -= dt;
     b.wince -= dt;
-    if (s.won) {
-      this.light = 1 - smooth(s.dawn, 2.2, 5.6);
-      return;
-    }
     if (this.scene) {
-      // A button still down from the fight doesn't count.
+      // A button still down from the fight doesn't count, and a tap only hurries.
       if (!held) this.armed = true;
-      this.skipping = held && this.armed && t > 1 ? this.skipping + dt / 0.7 : 0;
+      this.skipping = held && this.armed && t > 1 ? this.skipping + dt / 0.9 : 0;
       if (this.skipping >= 1) return this.finish(true);
     }
     const { drift } = this;
     if (this.act === "fall") {
       const c = beats.fall;
       if (this.at(0.05)) s.emit("falter", b.x, b.y);
-      if (this.at(0.4)) s.say("The Unhaired", "No. No, no. Not on my forest.", 2.6);
+      s.story.cue(scripts.mane, before, this.reel);
       if (this.at(c.inhale)) s.emit("inhale", b.x, b.y);
-      if (this.at(c.mane)) {
-        s.emit("mane", b.x, b.y);
-        s.say("The Unhaired", "Hair. At last. HAIR.", 2.6);
-      }
+      if (this.at(c.mane)) s.emit("mane", b.x, b.y);
       if (this.at(c.knock)) {
         s.emit("knock", s.x, s.y + 0.8);
         s.vx = -5;
         s.stagger = 0.5;
       }
       if (this.at(c.guard)) s.emit("growl", s.dog.x, s.dog.y + 0.8);
-      if (this.at(c.gift)) {
-        s.emit("gift", s.x, s.y + 1.4);
-        s.say("Branch Spirit", "One spark left. It was always yours.", 3);
-      }
+      if (this.at(c.gift)) s.emit("gift", s.x, s.y + 1.4);
       if (this.at(c.radiance)) s.emit("radiance", s.x, s.y + 1);
       if (this.at(c.ready)) s.emit("ready", s.x, s.y + 1);
       this.gloom = smooth(t, 1.5, 6);
-      this.mane = smooth(t, c.mane, 6.4);
+      this.mane = smooth(t, c.mane, toss.at);
       this.swell = 1 + smooth(t, 3.4, 6.6);
       this.light = smooth(t, 9, 11.5);
       // He sinks, then swims up and back as he fills with the dark.
@@ -233,6 +239,9 @@ export class Finale {
       b.x += (loom - b.x) * (1 - Math.exp(-dt * 2));
       b.y += (3.6 + drift * 2 - (this.phase === "reel" ? 0.7 : 0) - b.y) * (1 - Math.exp(-dt * 3));
       this.mane += (1 - 0.22 * this.lit - this.mane) * (1 - Math.exp(-dt * 3));
+      // He trots back to her side. Nobody streaks through anybody.
+      if (t < 0.9) this.hound = { x: s.x - 1.3, face: 1, pace: 6 };
+      else if (this.was < 0.9) this.hound = null;
       this.round(dt);
     } else if (this.act === "clash") {
       const u = smooth(t, 0, 1.6);
@@ -281,27 +290,34 @@ export class Finale {
       b.y = this.from.y + drift;
       if (t >= scenes.cut) this.finish();
     } else if (this.act === "free") {
-      const c = beats.free;
-      if (this.at(c.moths)) s.emit("moths", b.x, b.y + 1);
-      this.swell = 1.5 - 1.2 * smooth(t, 0.2, c.settle);
-      this.rest(b, smooth(t, 0.2, c.settle));
-      if (this.at(c.settle)) s.emit("plop", b.x, 0);
-      if (this.at(c.sniff)) s.emit("sniff", s.dog.x, 0.6);
-      if (this.at(c.lick)) s.emit("lick", b.x, 0.8);
-      if (this.at(c.sprout)) s.emit("sprout", b.x, 1.1);
-      if (this.at(c.beam)) s.emit("beam", b.x, 0.8);
-      this.hound = { x: b.x + (t < c.sprout ? 1 : 1.4), face: -1 };
+      this.reunite(dt, beats.free);
       if (t >= scenes.free) this.finish();
     }
+  }
+  private reunite(dt: number, c: typeof beats.free) {
+    const { s, time: t } = this, b = s.boss, { story } = s;
+    story.cue(scripts.reunion, this.was || -1, t);
+    this.swell = 1.5 - 1.2 * smooth(t, 0.2, c.plop);
+    this.rest(b, smooth(t, 0.2, c.plop));
+    // Her light goes back where it came from once there is somebody whole to hold it.
+    this.light = 1 - smooth(t, c.embrace + 0.5, c.whole + 0.6);
+    const back = t > c.back, x = b.x;
+    // Dog looks him over, makes room for the two of them, and sits down in the middle to wait his turn.
+    this.hound = t < c.wipe ? { x: x + 0.95, face: -1 } : t < c.embrace + 1 ? { x: x + 2.35, face: -1 } : t < c.groove ? { x: x + 1.9, face: -1 } : t < c.back ? { x: x + 1.42, face: 1 }
+      // Two careful steps. Then all the way round the clearing, a chew, and past them again.
+      : t < c.bolt ? { x: x + 0.7, face: 1, pace: 1.3 } : t < c.chew - 0.5 ? { x: x - 6.6, face: -1, pace: 1.3 + 7.7 * smooth(t, c.bolt, c.bolt + 0.45) } : t < c.tear ? { x: x - 4.4, face: 1, pace: 5 } : { x: end + 4, face: 1, pace: 9.5 };
+    s.dog.stay = null;
+    if (back) s.dog.recovery = 1;
+    story.lead(x, 1, dt);
   }
   // Which way she walks, and which way she looks, when it isn't the player's call.
   steer(dir: number) {
     const { s } = this;
     if (!this.peaceful) return dir;
     const goal =
-      this.act === "clash" ? mark : this.act === "fall" ? (this.time < beats.fall.knock ? this.start : s.x) : this.time > 1 ? brink + 2.7 : s.x;
+      this.act === "clash" ? mark : this.act === "fall" ? (this.time < beats.fall.knock ? this.start : s.x) : this.time > 1 ? brink + (this.time > beats.free.embrace + 1 ? 2.7 : 3.35) : s.x;
     if (abs(goal - s.x) > 0.2 && s.stagger <= 0) return sign(goal - s.x);
-    if (s.ground && abs(s.vx) < 1) s.face = this.act === "free" ? -1 : 1;
+    if (s.ground && abs(s.vx) < 1) s.face = this.act === "free" ? (this.time > beats.free.bolt && s.dog.x > s.x ? 1 : -1) : 1;
     return 0;
   }
   // The dark around him is thick. It turns her back without stopping her short.
@@ -322,7 +338,6 @@ export class Finale {
     s.immune = 2.6;
     this.caughtAt = s.time;
     s.emit("rescue", s.x, s.y + 1);
-    s.say("Sweater Hound", "Not today.", 2.4);
   }
   // Any of her attacks. The light she throws reaches well beyond the stick, and lingers a moment.
   strike(reached: boolean, basic: boolean) {

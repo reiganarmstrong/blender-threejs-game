@@ -102,10 +102,12 @@ export function areaAt(x: number) {
 export function moodOf(s: Simulation): Mood {
   const { hanging, gust } = s.pieces;
   const near = s.foes.some((f) => f.hp > 0 && Math.abs(f.x - s.x) < 9 && Math.abs(f.y - s.y) < 6);
+  // Everyone lowers their voice for a scene, and the pond remembers the first tune of all.
+  const { story } = s, before = story.within("confront", "ripple", "shaved");
   return {
-    area: areaAt(s.safe.x),
+    area: before ? 0 : areaAt(s.safe.x),
     weary: s.weary,
-    drive: near ? 2 : s.riddles.frame ? 0 : 1,
+    drive: story.scene ? 0 : near ? 2 : s.riddles.frame ? 0 : 1,
     sky: !!hanging || !!gust || s.ground?.feature === "pad",
   };
 }

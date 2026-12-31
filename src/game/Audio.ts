@@ -106,6 +106,186 @@ export class ForestAudio {
     source.start(time);
     source.stop(time + duration);
   }
+  // A few syllables of nobody's language: a hum through a mouth that opens and closes.
+  private mumble(base: number, tune: number[], level: number, mouth = 900, type: OscillatorType = "sawtooth", pace = 0.13) {
+    const ctx = this.context;
+    if (!ctx || !this.master || this.muted) return;
+    let t = ctx.currentTime;
+    for (const step of tune) {
+      const length = pace * (0.8 + Math.random() * 0.5), hz = base * 2 ** ((step + Math.random() - 0.5) / 12);
+      const voice = ctx.createOscillator(), vowel = ctx.createBiquadFilter(), gain = ctx.createGain();
+      voice.type = type;
+      voice.frequency.setValueAtTime(hz, t);
+      voice.frequency.exponentialRampToValueAtTime(hz * 0.93, t + length);
+      vowel.type = "bandpass";
+      vowel.Q.value = 2.2;
+      vowel.frequency.setValueAtTime(mouth * (0.55 + Math.random() * 0.25), t);
+      vowel.frequency.linearRampToValueAtTime(mouth * (0.95 + Math.random() * 0.5), t + length * 0.5);
+      vowel.frequency.linearRampToValueAtTime(mouth * 0.6, t + length);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(level, t + length * 0.3);
+      gain.gain.linearRampToValueAtTime(0, t + length);
+      voice.connect(vowel).connect(gain).connect(this.out);
+      voice.start(t);
+      voice.stop(t + length + 0.02);
+      t += length * (1 + Math.random() * 0.25);
+    }
+  }
+  // One laugh, and how fast it falls about.
+  private giggle(base: number, times: number, level: number, delay = 0) {
+    for (let i = 0; i < times; i++) {
+      const hz = base * (1.12 - 0.035 * i);
+      this.tone(hz, hz * 0.8, 0.1, level, "triangle", delay + i * 0.135, 0.012);
+      this.tone(hz * 2, hz * 1.7, 0.07, level * 0.35, "sine", delay + i * 0.135, 0.01);
+      this.rustle(1500, 900, 0.08, level * 0.8, delay + i * 0.135, 0.015);
+    }
+  }
+  private whimper(delay: number, from: number, to: number, level = 0.07) {
+    this.tone(from, to, 0.34, level, "triangle", delay, 0.06);
+    this.tone(from * 2, to * 2, 0.3, level * 0.3, "sine", delay, 0.06);
+  }
+  // Everything that is heard and not said.
+  private story(fx: Effect, pitch: number) {
+    const { tone, rustle } = { tone: this.tone.bind(this), rustle: this.rustle.bind(this) };
+    // The same few notes for both of them. They have always talked alike.
+    const his = [[0, 3, 2, -1], [2, 0, 3, -2, 0], [0, 0, 4, 1], [3, 1, -1]][Math.floor(Math.random() * 4)];
+    switch (fx) {
+      case "sayGirl": this.mumble(262, [[0, 2, 4, 1], [3, 0, 2], [0, 4, 2, 0, 2]][Math.floor(Math.random() * 3)], 0.26, 1500, "sawtooth", 0.125); break;
+      case "saySpirit":
+        this.mumble(165, his, 0.26, 1050);
+        this.mumble(330, his, 0.05, 1900, "triangle");
+        break;
+      case "sayBald":
+        this.mumble(92, his, 0.42, 760, "sawtooth", 0.155);
+        tone(62, 52, 0.5, 0.07, "triangle", 0, 0.06);
+        break;
+      case "sayBoy": this.mumble(165, his, 0.3, 980); break;
+      case "toss":
+        rustle(700, 2600, 0.3, 0.24, 0.3, 0.08);
+        for (let i = 0; i < 4; i++) rustle(1300, 1900, 0.08, 0.1, 0.46 + i * 0.13, 0.03);
+        tone(240, 130, 0.08, 0.16, "triangle", 1.02, 0.003);
+        break;
+      case "ferns":
+        for (let i = 0; i < 9; i++) rustle(1500 + 420 * (i % 4), 900, 0.17, 0.19, i * 0.085 + Math.random() * 0.04, 0.03);
+        break;
+      case "sneeze":
+        rustle(1400, 3000, 0.3, 0.12, 0, 0.26);
+        rustle(3600, 700, 0.24, 0.42, 0.34, 0.004);
+        tone(430, 170, 0.15, 0.13, "sawtooth", 0.34, 0.004);
+        break;
+      case "yelp":
+        tone(360 * pitch, 760 * pitch, 0.13, 0.12, "triangle", 0, 0.01);
+        tone(760 * pitch, 330 * pitch, 0.24, 0.11, "triangle", 0.12, 0.01);
+        break;
+      case "tug":
+        for (const delay of [0, 0.34, 0.66]) rustle(520, 1500, 0.2, 0.2, delay, 0.07);
+        tone(392, 784, 0.12, 0.1, "sine", 0.92, 0.004);
+        break;
+      case "fold": // Light, going along the grain from one end to the other.
+        [523, 587, 659, 784, 880, 1047, 1175, 1319].forEach((hz, i) => tone(hz, hz, 1.3, 0.05, "sine", 0.35 + i * 0.12, 0.02));
+        rustle(900, 5200, 1.7, 0.1, 0.2, 1);
+        this.chime(1568, 0.4);
+        break;
+      case "wag": for (let i = 0; i < 9; i++) rustle(480, 260, 0.1, 0.2, i * 0.2, 0.01); break;
+      case "stretch": for (let i = 0; i < 7; i++) tone(150 + 26 * i, 172 + 30 * i, 0.12, 0.05, "sawtooth", i * 0.12, 0.04); break;
+      case "shove":
+        for (let i = 0; i < 6; i++) rustle(260, 520, 0.2, 0.34, 0.18 + i * 0.1, 0.05);
+        tone(70, 46, 0.75, 0.24, "triangle", 0.2, 0.1);
+        tone(130, 62, 0.16, 0.24, "triangle", 0.86, 0.004);
+        break;
+      case "hm": this.mumble(118, [0, 4], 0.32, 520, "sawtooth", 0.2); break;
+      case "plant":
+        rustle(700, 240, 0.12, 0.3, 0.62, 0.004);
+        tone(220, 120, 0.1, 0.16, "triangle", 0.62, 0.004);
+        break;
+      case "prick":
+        tone(1760, 1740, 0.12, 0.08, "sine", 0, 0.002);
+        this.mumble(210, [0, 9, 12, 7], 0.42, 1300, "sawtooth", 0.13);
+        break;
+      case "crumple": for (let i = 0; i < 11; i++) rustle(2600 + 700 * (i % 3), 1500, 0.07, 0.24, i * 0.075 + Math.random() * 0.03, 0.006); break;
+      case "spark":
+        for (const delay of [0, 0.12, 0.31]) rustle(4200, 1600, 0.09, 0.16, delay, 0.004);
+        tone(196, 294, 0.5, 0.05, "triangle", 0.1, 0.2);
+        break;
+      case "stamp": for (const delay of [0, 0.18, 0.36]) { tone(120, 60, 0.12, 0.24, "triangle", delay, 0.004); rustle(900, 300, 0.12, 0.22, delay, 0.004); } break;
+      case "pluck":
+        tone(520, 940, 0.09, 0.1, "sine", 0, 0.005);
+        rustle(3200, 5200, 0.1, 0.1);
+        break;
+      case "warm": [392, 494, 587, 740].forEach((hz, i) => tone(hz, hz, 1.8, 0.06, "sine", i * 0.11, 0.06)); break;
+      case "slide":
+        tone(620, 150, 1.45, 0.06, "triangle", 0.1, 0.2);
+        tone(150, 240, 0.08, 0.1, "sine", 1.55, 0.004);
+        break;
+      case "pond":
+        rustle(500, 1300, 1.6, 0.13, 0, 0.7);
+        [587, 880, 1175].forEach((hz, i) => tone(hz, hz * 0.99, 1.5, 0.05, "sine", i * 0.16, 0.02));
+        break;
+      case "scrape": // Long. Another. And a very small one.
+        rustle(2300, 4600, 0.85, 0.32, 0.12, 0.25);
+        rustle(2100, 4900, 0.75, 0.32, 1.15, 0.2);
+        rustle(3400, 5200, 0.16, 0.24, 2.25, 0.05);
+        break;
+      case "laugh":
+        this.giggle(196, 6, 0.12, 0.55);
+        this.giggle(330, 5, 0.06, 0.72);
+        break;
+      case "pat": for (const delay of [0, 0.2, 0.42, 0.58]) { tone(290, 200, 0.06, 0.16, "sine", delay, 0.003); rustle(1500, 700, 0.05, 0.16, delay, 0.003); } break;
+      case "yank":
+        tone(90, 760, 0.3, 0.12, "sawtooth", 0.02, 0.2);
+        tone(620, 1250, 0.12, 0.2, "sine", 0.31, 0.004);
+        rustle(700, 3600, 0.3, 0.32, 0.29, 0.02);
+        break;
+      case "sail":
+        rustle(1100, 420, 2.3, 0.2, 0, 0.5);
+        [1175, 988, 880, 784, 659].forEach((hz, i) => tone(hz, hz, 1, 0.045, "sine", 0.1 + i * 0.32, 0.03));
+        break;
+      case "grumble": this.mumble(88, [0, -1, 1, -2, 0, -1], 0.4, 460, "sawtooth", 0.15); break;
+      case "lock":
+        tone(98, 392, 0.7, 0.1, "sawtooth", 0, 0.5);
+        tone(1319, 1319, 0.3, 0.09, "sine", 0.55, 0.003);
+        break;
+      case "sob":
+        this.whimper(0.05, 392, 330, 0.06);
+        this.whimper(0.5, 370, 277, 0.06);
+        tone(1568, 1175, 0.4, 0.04, "sine", 0.95, 0.004);
+        break;
+      case "peek":
+        tone(440, 660, 0.14, 0.07, "sine", 0, 0.02);
+        tone(988, 988, 0.4, 0.035, "sine", 0.08, 0.01);
+        break;
+      case "whole":
+        [196, 294, 392, 587, 784, 1175].forEach((hz, i) => tone(hz, hz, 2.6 - 0.2 * i, 0.075, "sine", i * 0.05, 0.05));
+        rustle(700, 4600, 0.9, 0.16, 0, 0.3);
+        break;
+      case "whine":
+        this.whimper(0.05, 520, 880);
+        this.whimper(0.62, 560, 940);
+        this.whimper(1.05, 830, 500);
+        break;
+      case "bolt":
+        this.bark(0, 1.1);
+        for (let i = 0; i < 12; i++) rustle(620, 280, 0.08, 0.2, 0.3 + i * 0.13, 0.006);
+        break;
+      case "chew": for (const delay of [0, 0.24, 0.45, 0.78, 1]) { rustle(1900, 700, 0.09, 0.24, delay, 0.004); tone(310, 160, 0.05, 0.08, "triangle", delay, 0.003); } break;
+      case "skid":
+        rustle(1300, 340, 0.75, 0.32, 0, 0.05);
+        this.mumble(165, [5, 7, 3], 0.26, 1200, "sawtooth", 0.12);
+        break;
+      case "sigh":
+        rustle(1100, 380, 0.95, 0.15, 0, 0.25);
+        tone(247, 165, 0.8, 0.045, "triangle", 0, 0.2);
+        break;
+      case "call": this.mumble(196, [0, 5, 5], 0.24, 1200, "sawtooth", 0.24); break;
+      case "cheer":
+        this.mumble(110, [0, 5, 0, 7, 0, 5, 9], 0.28, 900, "sawtooth", 0.2);
+        for (let i = 0; i < 6; i++) tone(120, 66, 0.1, 0.12, "triangle", i * 0.33, 0.004);
+        break;
+      default:
+        return false;
+    }
+    return true;
+  }
   private bark(delay: number, pitch: number) {
     this.tone(430 * pitch, 175 * pitch, 0.17, 0.13, "sawtooth", delay, 0.004);
     this.tone(880 * pitch, 350 * pitch, 0.12, 0.045, "triangle", delay, 0.004);
@@ -185,7 +365,8 @@ export class ForestAudio {
   }
   private compose(s: Simulation) {
     const f = s.finale;
-    const theme = s.won ? "dawn" : f.act ?? (s.fighting ? (s.boss.action === "arrive" && s.boss.arrival < entrance.name ? "arrive" : "boss") : s.pieces.tide ? "tide" : s.pieces.voyage === "sailing" ? "whale" : "trail");
+    const talking = s.story.scene === "confront" && s.boss.arrival >= entrance.name;
+    const theme = s.won ? "dawn" : talking ? "trail" : f.act ?? (s.fighting ? (s.boss.action === "arrive" && s.boss.arrival < entrance.name ? "arrive" : "boss") : s.pieces.tide ? "tide" : s.pieces.voyage === "sailing" ? "whale" : "trail");
     if (theme !== this.theme) {
       // Every theme opens on its first chord. The big ones cut in at once.
       if (theme !== "dawn" && theme !== "trail") this.nextNote = 0;
@@ -683,7 +864,7 @@ export class ForestAudio {
       this.rustle(260, 3400, 2.4, 0.13, 0, 1.6);
       [392, 494, 587, 784, 988, 1175].forEach((hz, i) => this.tone(hz, hz, 2.6, 0.085, "sine", 0.1 + i * 0.13, 0.04));
       this.nextNote = now + 1.1;
-    } else if (this.finale(fx, pitch)) {
+    } else if (this.finale(fx, pitch) || this.story(fx, pitch)) {
       return;
     } else if (fx === "bloom" || fx === "save" || fx === "break") {
       if (fx === "break") {

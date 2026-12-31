@@ -1,6 +1,7 @@
 import * as T from "three";
 import { addAt, glow, solid } from "./World";
 import { dress, blink, wag, flowHair } from "./Cast";
+import { Boy } from "./Acting";
 
 const { sin, cos, PI } = Math;
 function randomStream() {
@@ -82,7 +83,11 @@ export class Title {
   private cam = new T.OrthographicCamera(-3, 3, 1.8, -1.8, 0.1, 28);
   private girl: T.Object3D;
   private dog: T.Object3D;
+  private boy: Boy;
+  private branch: T.Object3D;
+  private rested = false;
   private motes = new T.Group();
+  complete = false; // Somebody has seen the morning.
   private wisp = solid(new T.SphereGeometry(0.045, 24, 16), 0xfaffcf);
   private sky: T.Texture[] = [];
   private lamp = new T.PointLight(0x69ffdc, 0.6, 1.78);
@@ -96,7 +101,15 @@ export class Title {
     this.dog.rotation.y = -1.06;
     this.girl.getObjectByName("Stick")!.rotation.set(-0.26, -0.24, 0.03);
     this.wisp.add(glow(0x36ffca, 0.83), glow(0x9affef, 0.36));
-    scene.add(this.girl, this.dog, this.wisp, this.motes, this.lamp);
+    this.boy = new Boy(cast);
+    this.branch = dress(cast, "Branch");
+    // Crosswise between his teeth.
+    this.branch.position.set(-0.1, -0.13, 0.36);
+    this.branch.quaternion.setFromUnitVectors(new T.Vector3(0, 0.64, 0.768), new T.Vector3(1, 0.05, -0.08).normalize());
+    this.branch.scale.setScalar(0.84);
+    this.branch.visible = false;
+    this.dog.getObjectByName("Muzzle")!.add(this.branch);
+    scene.add(this.boy, this.girl, this.dog, this.wisp, this.motes, this.lamp);
     const sun = new T.DirectionalLight(0xffdeb0, 2.09);
     sun.position.set(-3, 5, 5);
     sun.castShadow = true;
@@ -240,6 +253,32 @@ export class Title {
       this.motes.add(dot);
     }
   }
+  // How they have looked ever since.
+  private settle(t: number) {
+    const { girl, dog, boy } = this, part = (of: T.Object3D, name: string) => of.getObjectByName(name)!;
+    if (!this.rested) {
+      this.rested = true;
+      part(girl, "Stick").visible = false;
+      this.branch.visible = boy.sprout.visible = true;
+      girl.position.set(-0.52, -0.36, -0.1);
+      girl.rotation.set(-0.05, 0.42, 0);
+      for (const [way, side] of [["Near", 1], ["Far", -1]] as const) part(girl, way + "Leg").rotation.set(-1.44, 0, side * -0.1);
+      dog.position.set(0.42, -0.36, 0.72);
+      dog.rotation.y = 0.24;
+      for (const side of [-1, 1]) {
+        part(dog, "Fore" + side).rotation.set(-1.45, 0, side * 0.12);
+        part(dog, "Hind" + side).rotation.set(-1.3, 0, side * 0.4);
+      }
+    }
+    for (const [way, side] of [["Near", 1], ["Far", -1]] as const) part(girl, way + "Boot").rotation.x = 0.16 + 0.1 * sin(t * 2.2 + side);
+    part(girl, "NearArm").rotation.set(0.42, 0, -0.3);
+    part(girl, "FarArm").rotation.set(-0.7 + 0.05 * sin(t * 1.3), 0, -0.3);
+    part(girl, "Head").rotation.set(0.05, 0.26 + 0.12 * sin(t * 0.55), 0.06 * sin(t * 0.8));
+    const gnaw = sin(t * 11);
+    part(dog, "Muzzle").rotation.set(0.12 + 0.08 * gnaw, 0.1, 0.18 * sin(t * 2.3));
+    part(dog, "Jaw").rotation.x = 0.26 + 0.16 * gnaw;
+    boy.strike({ x: 1.22, z: -0.16, yaw: -0.4, sit: 1, right: "low", left: [-0.35, 0.3, -0.4, -0.2], mood: sin(t * 0.7) > 0.55 ? "laugh" : "fond", gaze: [-0.5, -0.4], head: [0.05 + 0.02 * sin(t * 1.2), -0.16 + 0.1 * sin(t * 0.6), 0.05 * sin(t * 0.9)] }, t, 1 / 60);
+  }
   draw(renderer: T.WebGLRenderer, aspect: number, t: number) {
     const upright = aspect <= 1.25;
     this.scene.background = this.sky[+upright] ??= valley(upright);
@@ -268,6 +307,7 @@ export class Title {
     wag(this.dog, t, -1);
     flowHair(this.girl, t, 0.18, 0.04);
     blink(this.girl, this.dog, t);
+    if (this.complete) this.settle(t);
     this.wisp.position.set(-1.12 + 0.141 * cos(1.5 * t), 2.13 + 0.119 * sin(1.87 * t), 0.6);
     this.lamp.position.copy(this.wisp.position);
     this.motes.children.forEach((o, i) => {

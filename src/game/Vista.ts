@@ -203,7 +203,7 @@ const petals = (uniforms: Record<string, { value: unknown }>) => new Swarm(230, 
   float life = 7. + 5. * seed.y;
   float k = fract(time / life + seed.x);
   float n = floor(time / life + seed.x);
-  float z = 1.5 - 24. * seed.z * seed.z;
+  float z = -.9 - 22. * seed.z * seed.z; // Behind the faces, never across them.
   float wide = 1. - z / 20.;
   world = vec3(eye.x + wide * reach.x * 1.15 * (2. * fract(seed.z * 7. + n * .618) - 1.), eye.y + wide * reach.y * (1.1 - 2.2 * k), z);
   world.x += 1.1 * sin(time * .8 + seed.y * 30.) - 1.8 * k;
@@ -228,6 +228,8 @@ export class Vista {
   private petals = petals(this.air);
   // How far the last fight has darkened the wood, and how far the morning has come, 0 to 1.
   dusk = 0;
+  /** What a scene sees from somewhere else on the trail: the tree from afar, or an ordinary morning. */
+  vision: { tree?: number; morning?: number } | null = null;
   get dawn(): number {
     return this.heavens.uniforms.dawn.value;
   }
@@ -319,8 +321,8 @@ export class Vista {
     const spent = act === "free" || (act === "cut" && time > 3.1);
     vistaSwell.value = settle(vistaSwell.value, spent ? 0.1 : s.fighting ? (0.12 + 0.88 * (1 - Math.max(0, s.boss.hp) / bossHP)) * (1 - gloom) : 0, spent || gloom > 0 ? 3 : 0.9);
     // The first grey-rose of the morning is already there when the dark comes off. The rest waits for them.
-    const early = act === "free" ? lerp(0.2, 0.46, smoothstep(time, 0, 9)) : spent ? 0.2 : 0;
-    const dawn = (this.heavens.uniforms.dawn.value = s.won ? lerp(early, 1, smoothstep(s.dawn, 0.4, 5.6)) : early);
+    const early = act === "free" ? lerp(0.2, 0.46, smoothstep(time, 0, 16)) : spent ? 0.2 : 0;
+    const dawn = (this.heavens.uniforms.dawn.value = this.vision?.morning ?? (s.won ? lerp(0.46, 1, smoothstep(s.dawn, 0.4, 5.6)) : early));
     dawnFront.value = 78 * dawn;
     this.dusk = smoothstep(vistaSwell.value, 0.3, 0.75) * (1 - dawn);
     vistaDim.value = 1 - 0.38 * this.dusk;
@@ -378,6 +380,17 @@ export class Vista {
       this.heavens.haloSize = lerp(7, 18.5, near) * (1 + 0.1 * vistaSwell.value);
       (this.embers.material as T.ShaderMaterial).uniforms.strength.value = near * (0.75 + 0.6 * vistaSwell.value) * (1 - dawn) * (1 - gloom);
     }
+    const { vision } = this;
+    if (vision?.tree && this.tree) {
+      this.tree.visible = true;
+      this.tree.scale.setScalar(vision.tree);
+      this.tree.position.set(x + 5.5, y - 7.5, -52);
+      this.heavens.haloAt.set(x + 5.5, y + 4.5, -57);
+      this.heavens.haloSize = 11;
+      sky.blaze.value = 0.75;
+      (this.embers.material as T.ShaderMaterial).uniforms.strength.value = 0.8;
+    }
+    if (vision?.morning) dawnAt.value.set(x, y + 6, -20);
     for (const w of this.whales) {
       const swim = w.x + ((((t * w.pace + 90) % 180) + 180) % 180) - 90;
       w.mesh.position.set(swim, w.y + 1.3 * sin(t * 0.17 + w.x), w.z);

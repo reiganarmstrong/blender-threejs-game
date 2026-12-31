@@ -8,6 +8,10 @@ import { BossView } from "./BossView";
 import { spare } from "./Eclipse";
 import { colorsAt } from "./Forest";
 import { Cinema, pace, whiteout, type Pose } from "./Cinema";
+import { Speech } from "./Speech";
+import { StoryView } from "./StoryView";
+import { before, isAct, landed } from "./Story";
+import type { Act, Actor } from "./Script";
 import { compose, holdAbovePit } from "./Framing";
 import { vistaSwell } from "./Monuments";
 import { offstage, Pace, rehearse } from "./Rehearsal";
@@ -29,8 +33,9 @@ const unhairedUrl = "/assets/models/unhaired.glb";
 const vistasUrl = "/assets/models/vistas.glb";
 const saveKey = "friendship-stick-shrine-v1";
 const keptKey = "friendship-stick-boons-v1";
+const toldKey = "friendship-stick-story-v1";
+const finishedKey = "friendship-stick-finished-v1";
 const step = 1 / 120;
-const dawnLength = 7.4;
 // How hard each blow of the last showdown shakes the picture, in seconds of shaking.
 const jolts: Partial<Record<Effect, number>> = { howl: 0.2, assemble: 0.16, reveal: 0.42, falter: 0.22, mane: 0.5, knock: 0.42, burst: 0.4, thorns: 0.3, clash: 0.36, sever: 0.55, erupt: 0.3, icicle: 0.14, slam: 0.2, drop: 0.3, plop: 0.12 };
 const blows = { Ember: "#ff8a3a", Frost: "#7fe6ff", Volt: "#ffe04a", Dark: "#a77bff" };
@@ -49,6 +54,8 @@ const keys: Record<string, Move> = {
   KeyL: "howl",
   KeyC: "howl",
 };
+// Hurries whoever is talking.
+const nexts = ["KeyE", "Enter"];
 // The names on the buttons a player is holding: a controller's, or the ones on the glass.
 const padNames: Record<string, string> = { Space: "A", Shift: "B", J: "X", K: "RB", L: "LB", "→": "stick" };
 const touchNames: Record<string, string> = { Space: "Jump", Shift: "Dash", J: "Strike", K: "Cleave", L: "Howl", "→": "›" };
@@ -57,7 +64,7 @@ const buttons = [
   "Space",
   "ShiftLeft",
   "KeyJ",
-  "",
+  "KeyE",
   "KeyL",
   "KeyK",
   "",
@@ -78,7 +85,9 @@ const picker = el("checkpoints") as HTMLDialogElement;
 const help = el("help") as HTMLDialogElement;
 const start = el("start") as HTMLButtonElement;
 const audio = new ForestAudio();
-const initialTitle = document.querySelector("h1")!;
+const heading = document.querySelector("h1")!;
+const fullTitle = heading.innerHTML;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 function checkpoint() {
   try {
     const index = Math.floor(Number(localStorage.getItem(saveKey)) || 0);
@@ -102,6 +111,23 @@ function keepsakes(): Kept {
   return { boons: known(saved?.boons, lasting), solved: known(saved?.solved, riddles) };
 }
 
+// The scenes and jokes this journey has already been through.
+function history(): Act[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(toldKey) ?? "[]");
+    return Array.isArray(saved) ? saved.filter(isAct) : [];
+  } catch {
+    return [];
+  }
+}
+function everFinished() {
+  try {
+    return localStorage.getItem(finishedKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export class GameApp {
   private scene = new T.Scene();
   private hold = 0; // How far the camera is kept from following a fall.
@@ -113,11 +139,13 @@ export class GameApp {
   private world = new World(this.scene);
   private cast!: Cast;
   private boss = new BossView();
+  private staging!: StoryView;
+  private speech = new Speech();
   private combat = new CombatEffects();
   private title!: Title;
   private menuTime = 0;
   private state = new Simulation();
-  private mode: "menu" | "playing" | "paused" | "ending" | "victory" = "menu";
+  private mode: "menu" | "playing" | "paused" | "victory" = "menu";
   private ready = false;
   private error: string | null = null;
   private previous = 0;
@@ -133,6 +161,11 @@ export class GameApp {
   private uiKey = "";
   private stored = checkpoint();
   private kept: Kept | undefined = this.stored ? keepsakes() : undefined;
+  private told: Act[] = history();
+  private finished = everFinished();
+  // How far back the everyday camera stands. Scenes move the camera itself, and must never feed back into this.
+  private distance = 20;
+  private struck = new Set<string>(); // Keys that went down since the last frame.
   private testing = false;
   private late = false; // This test starts at the showdown.
   private cinema = new Cinema();
@@ -161,12 +194,14 @@ export class GameApp {
     try {
       const [model, forms, vistas, wonders, radiance, unhaired] = await Promise.all([modelUrl, formsUrl, vistasUrl, wondersUrl, radianceUrl, unhairedUrl].map(url => loadModel(url, { alignBaseToZero: false })));
       this.title = new Title(model.scene);
+      this.title.complete = this.finished;
       this.world.pieces.load(wonders.scene);
       this.world.vista.load(vistas.scene);
       this.cast = new Cast(this.scene, model.scene, forms.scene, this.state);
       this.cast.radiate(radiance.scene);
       this.boss.load(unhaired.scene);
       this.scene.add(spare(this.boss));
+      this.staging = new StoryView(this.scene, model.scene, this.world);
       this.listen();
       this.draw(0, true);
       await this.warm();
@@ -194,7 +229,7 @@ export class GameApp {
     offstage(this.renderer, () => this.draw(0, true));
     this.mode = "menu";
     for (const picture of await this.world.pictures) this.renderer.initTexture(picture);
-    await rehearse(this.renderer, this.scene, this.cam, [...this.world.spares(), ...this.cast.spares(), ...this.boss.spares()]);
+    await rehearse(this.renderer, this.scene, this.cam, [...this.world.spares(), ...this.cast.spares(), ...this.boss.spares(), ...this.staging.spares()]);
   }
   private menu() {
     const paused = this.mode === "paused",
@@ -203,13 +238,12 @@ export class GameApp {
     el("menu").hidden = !(paused || won || home);
     el("hud").hidden = home || paused || won;
     el("pause").hidden = this.mode !== "playing";
-    el("menu").classList.toggle("compact", !home);
+    el("menu").classList.toggle("compact", paused);
     el("menu").classList.toggle("won", won);
-    // Clear the screen for the morning once her last words are read.
-    el("hud").classList.toggle("done", this.mode === "ending");
-    if (!home) initialTitle.textContent = won ? "Dawn returns" : "Paused";
-    el("summary").hidden = home;
-    el("summary").textContent = won ? "“" + this.state.line + "”" : zones[this.state.zone];
+    if (paused) heading.textContent = "Paused";
+    else heading.innerHTML = fullTitle;
+    el("summary").hidden = !paused;
+    el("summary").textContent = zones[this.state.zone];
     start.disabled = false;
     start.querySelector("span")!.textContent = paused
       ? "Resume"
@@ -220,7 +254,7 @@ export class GameApp {
           : "Begin journey";
     el("new").hidden = this.testing || won || (!paused && !this.stored);
     el("leave-test").hidden = el("return").hidden = !this.testing;
-    el("testing").hidden = !developer || this.mode === "ending";
+    el("testing").hidden = !developer;
     el("testing").classList.toggle("active", this.testing);
     this.updateTestLabel();
   }
@@ -234,6 +268,8 @@ export class GameApp {
     if (this.testing) return;
     this.stored = index;
     this.kept = kept;
+    // Nothing kept, nothing told.
+    if (!kept) this.remember([]);
     try {
       localStorage.setItem(saveKey, String(index));
       localStorage.setItem(keptKey, JSON.stringify(kept ?? { boons: [], solved: [] }));
@@ -241,8 +277,16 @@ export class GameApp {
       /* Session-only saves still work. */
     }
   }
+  private remember(told: Act[]) {
+    this.told = told;
+    try {
+      localStorage.setItem(toldKey, JSON.stringify(told));
+    } catch {
+      /* She remembers until the page is closed. */
+    }
+  }
   private play(reset = false) {
-    if (!this.ready || help.open || picker.open || this.mode === "ending") return;
+    if (!this.ready || help.open || picker.open) return;
     if (this.mode !== "paused" || reset) {
       if (this.testing) {
         this.startRun(this.state.save);
@@ -265,9 +309,10 @@ export class GameApp {
       s.title = zones[s.zone];
       s.line = hints[index];
     }
-    this.cast.clear();
-    this.boss.reset();
-    this.cinema.clear();
+    // A new journey starts from the first scene. Anyone waking at a shrine has lived through the way there.
+    if (!index && !this.testing) this.remember([]);
+    s.story.start([...before(index), ...(this.testing ? [] : this.told), ...(this.testing && this.late ? (["thanks", "confront"] as const) : [])]);
+    this.clean();
     this.named = Infinity;
     s.emit = (type, x, y) => {
       this.cast.burst(type, x, y, s.element);
@@ -288,13 +333,23 @@ export class GameApp {
             duration: 830,
           });
       }
-      if (type === "win") {
-        this.mode = "ending";
-        this.menu();
+      if (type === "win" && !this.testing) {
         this.save(0);
+        this.finished = this.title.complete = true;
+        try {
+          localStorage.setItem(finishedKey, "1");
+        } catch {
+          /* The morning still lasts until the page is closed. */
+        }
       }
     };
     this.resume();
+  }
+  private clean() {
+    this.cast.clear();
+    this.boss.reset();
+    this.cinema.clear();
+    this.speech.clear();
   }
   private resume(paused = false) {
     this.pressed.clear();
@@ -336,9 +391,7 @@ export class GameApp {
     const { state, paused } = this.suspended;
     this.state = state;
     this.suspended = undefined;
-    this.cast.clear();
-    this.boss.reset();
-    this.cinema.clear();
+    this.clean();
     this.resume(paused);
   }
   private setupTesting() {
@@ -377,6 +430,8 @@ export class GameApp {
   }
   private input(code: string, down: boolean) {
     if (!down) {
+      // Quicker than a frame is still a tap.
+      if (this.struck.delete(code) && keys[code] === "jump" && this.mode === "playing" && this.state.story.watching) this.state.story.tap();
       this.pressed.delete(code);
       return;
     }
@@ -402,6 +457,8 @@ export class GameApp {
       return;
     }
     this.pressed.add(code);
+    this.struck.add(code);
+    if (nexts.includes(code)) this.state.story.tap();
     if (keys[code]) this.state.press(keys[code]);
   }
   private listen() {
@@ -420,7 +477,7 @@ export class GameApp {
       ).catch(() => {});
     window.addEventListener("keydown", (e) => {
       if (help.open || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (developer && this.mode !== "ending" && !e.shiftKey) {
+      if (developer && !e.shiftKey) {
         const index = Number(e.key) - 1;
         if (e.code === "KeyT" || (Number.isInteger(index) && index >= 0 && index <= stage)) {
           e.preventDefault();
@@ -457,6 +514,19 @@ export class GameApp {
       b.innerHTML = "<span></span>";
       el("skills").append(b);
     }
+    el("bubble").onpointerdown = (e) => {
+      e.preventDefault();
+      this.state.story.tap();
+    };
+    // While a scene plays, the whole picture is the button.
+    const picture = el("game-canvas");
+    picture.onpointerdown = (e) => {
+      if (this.mode !== "playing" || !this.state.story.watching) return;
+      e.preventDefault();
+      picture.setPointerCapture(e.pointerId);
+      this.input("Space", true);
+    };
+    picture.onlostpointercapture = () => this.input("Space", false);
     document.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((b) => {
       b.onpointerdown = (e) => {
         e.preventDefault();
@@ -494,23 +564,27 @@ export class GameApp {
         this.menuTime += dt;
         this.draw(dt);
       }
-    } else if (this.mode === "ending" || this.mode === "victory") {
-      // The pair and the morning keep moving behind the final page.
-      if (this.mode === "victory" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    } else if (this.mode === "victory") {
+      // The three of them and the morning keep moving behind the title.
+      if (still.matches) return;
       this.advance(dt);
       audio.ambient(this.state);
       this.draw(dt);
-      if (this.mode === "ending" && this.state.dawn >= dawnLength) {
-        this.mode = "victory";
-        this.menu();
-      }
     } else if (this.mode === "playing") {
       const down = (...names: string[]) => names.some((name) => this.pressed.has(name));
       const dir = +down("KeyD", "ArrowRight") - +down("KeyA", "ArrowLeft");
       this.state.finale.holding = down("KeyJ", "KeyZ", "KeyK", "KeyX", "KeyL", "KeyC");
       if (this.hitstop > 0) this.hitstop -= dt;
       else this.advance(dt * pace(this.state), dir, down("Space", "KeyW", "ArrowUp"));
+      this.struck.clear();
+      const { story } = this.state;
+      if (!this.testing && story.told && story.told.size !== this.told.length && !this.state.won) this.remember([...story.told]);
       audio.ambient(this.state);
+      if (story.finished) {
+        this.mode = "victory";
+        this.menu();
+        this.staging.settle();
+      }
       this.draw(dt);
     }
   };
@@ -519,8 +593,11 @@ export class GameApp {
   private advance(dt: number, dir = 0, held = false) {
     for (let left = dt; left > 1e-6; ) {
       const h = Math.min(step, left);
+      const { story } = this.state, hurried = story.rushing;
       this.state.step(h, dir, held);
       left -= h;
+      // A tap stops exactly where the next line begins.
+      if (hurried && !story.rushing) break;
     }
   }
   private draw(dt: number, snap = false) {
@@ -542,21 +619,20 @@ export class GameApp {
     // It draws back as the World Tree burns higher, then opens on the whole of it for the morning.
     const swell = vistaSwell.value;
     const reveal = T.MathUtils.smoothstep(s.dawn, 0.7, 5.8);
+    // The actors keep up when a scene is hurried along.
+    const hurry = s.story.rushing ? 8 : 1;
     const h = Math.max(
       wide ? 12.8 + 2.6 * swell + 5 * reveal : climbing ? 13.45 + descent * 2.4 : 10.6 + Math.min(1, s.save) * 0.75 + s.save * 0.12,
       // A tall screen comes closer for the morning, or it would see under the bank.
       (s.won ? 13 : wide ? 20 : 16.3) / this.cam.aspect,
     );
     const look = p.shaft ? 0.14 : p.direction === -1 ? -1.62 : 2.84;
-    // The final page leaves its right side to the pair, or its upper half on a tall screen.
-    const aside = T.MathUtils.smoothstep(s.dawn, 1.6, dawnLength);
-    const tall = this.cam.aspect <= 5 / 4;
     const x = wide
-      ? s.won ? (tall ? s.x : s.x - h * this.cam.aspect * 0.22) : (arena + end) / 2
+      ? (arena + end) / 2
       : Math.min(s.x + look, end - Math.min(11, (h * this.cam.aspect) / 2) + 0.4);
     const slope = next ? clamp(next.y - s.safe.y, -5, 5) * clamp((s.x - p.end + 6) / 5, 0, 1) : 0;
     const followY = wide
-      ? 3.25 + 1.3 * swell + 2.6 * reveal - (tall ? h * 0.17 * aside : 0)
+      ? 3.25 + 1.3 * swell + 2.6 * reveal
       : p.shaft
         ? s.y + 2.23
         : s.caught || s.flight > 0
@@ -584,7 +660,7 @@ export class GameApp {
     const distance = view.h / (2 * Math.tan(T.MathUtils.degToRad(this.cam.fov / 2)));
     const offset = this.center.distanceTo(new T.Vector2(view.x, view.y));
     this.center.lerp(new T.Vector2(view.x, view.y), snap || offset > 13 ? 1 : 1 - Math.exp(-dt * 8.8));
-    const z = snap ? distance : T.MathUtils.lerp(this.cam.position.z, distance, 1 - Math.exp(-dt * 3.4));
+    const z = (this.distance = snap ? distance : T.MathUtils.lerp(this.distance, distance, 1 - Math.exp(-dt * 3.4)));
     this.shake = Math.max(0, this.shake - dt);
     const clash = s.finale.act === "clash" && s.finale.time > 1.2 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     const jolt = this.shake * this.shake * 2.2 + (clash ? 0.012 + 0.03 * s.finale.effort : 0);
@@ -598,23 +674,40 @@ export class GameApp {
     this.slack = snap || offset > 13 ? 0 : (landed ? this.hold - hold : this.slack) * Math.exp(-dt * 8.8);
     this.hold = hold + this.slack;
     const face = { head: this.head.set(s.boss.x, s.boss.y, 0), size: 1.2 * s.finale.swell };
-    const shot = this.cinema.frame(s, { x: this.center.x, y: this.center.y + this.hold, h: z * zoom, yaw: 0, lift: 0.096 }, face, this.cam.aspect, dt, snap);
+    const shot = this.cinema.frame(s, { x: this.center.x, y: this.center.y + this.hold, h: z * zoom, yaw: 0, lift: 0.096 }, face, this.cam.aspect, dt * hurry, snap);
     this.look(shot, sx, sy);
     this.rim.color.copy(colorsAt(this.center.x)[8]).lerp(dusk, this.world.vista.dusk).lerp(sunrise, reveal);
+    this.staging.update(s, t, dt * hurry, shot.x);
     this.world.draw(s, shot.x, shot.y, this.cam.aspect, t, shot.h / zoom);
-    this.cast.draw(s, t, dt);
-    this.boss.draw(s, t, dt);
+    this.cast.draw(s, t, dt * hurry);
+    this.boss.draw(s, t, dt * hurry);
     this.world.eclipse.update(s, t, face.head, face.size);
     this.renderer.render(this.scene, this.cam);
     this.pace.mark();
     this.combat.draw(s, this.cam, t);
+    this.speech.update(s, this.cam, this.whereabouts, this.controller ? "Y" : touch.matches ? "×" : "E");
     this.hud();
   }
+  // Just over somebody's head.
+  private whereabouts = (who: Actor, to: T.Vector3) => {
+    const s = this.state;
+    // Two heads close together: whoever speaks, their words go over both.
+    if (s.story.aside && (who === "Girl" || who === "Spirit")) {
+      const above = this.cast.crown("girl", to)?.y ?? -Infinity, over = this.cast.crown("spirit", to)?.y ?? -Infinity;
+      const spot = this.cast.crown(who === "Girl" ? "girl" : "spirit", to);
+      return spot && spot.setY(Math.max(above, over));
+    }
+    if (who === "Girl") return this.cast.crown("girl", to);
+    if (who === "Dog") return this.cast.crown("dog", to);
+    if (who === "Spirit") return this.cast.crown("spirit", to);
+    if (who === "Boy" || landed(s) || s.story.within("confront", "ripple", "shaved")) return this.staging.crown(to);
+    return to.set(s.boss.x, s.boss.y + 1.5, 0);
+  };
   // Stand the camera where this shot wants it.
-  private look({ x, y, h, yaw, lift }: Pose, sx: number, sy: number) {
+  private look({ x, y, h, yaw, lift, z: deep = 0 }: Pose, sx: number, sy: number) {
     const z = h / (2 * Math.tan(T.MathUtils.degToRad(this.cam.fov / 2)));
-    this.cam.position.set(x + sx + z * Math.sin(yaw), Math.max(0.35, y + z * lift + sy), z * Math.cos(yaw));
-    this.cam.lookAt(x + sx * 0.6, y + sy * 0.6, 0);
+    this.cam.position.set(x + sx + z * Math.sin(yaw), Math.max(0.35, y + z * lift + sy), deep + z * Math.cos(yaw));
+    this.cam.lookAt(x + sx * 0.6, y + sy * 0.6, deep);
   }
   private hud() {
     const s = this.state, f = s.finale;
@@ -623,6 +716,7 @@ export class GameApp {
     // A riddle's hint fills every silence until it is solved.
     const hint = s.messageTime > 0 ? null : s.riddles.hint;
     const [title, line] = hint ?? [s.title, s.line];
+    const { watching } = s.story;
     const key = [
       this.controller, touch.matches, s.charges, s.element, s.storm, s.sun, s.wings, s.heartwood, s.aegis && Math.floor(s.petals * 24),
       s.save,
@@ -642,8 +736,8 @@ export class GameApp {
       arriving,
       introducing,
       f.lit,
-      f.mane > 0.25,
       s.won,
+      watching,
     ].join("/");
     if (this.uiKey !== key) {
       this.uiKey = key;
@@ -656,13 +750,13 @@ export class GameApp {
       el("hud").dataset.weary = String(s.weary);
       el("power").innerHTML = powerDisplay(s);
       el("skills").style.setProperty("--infusion", s.element ? styles[s.element].color : "");
-      // The clash has a prompt of its own to say it with.
-      el("dialogue").hidden = (s.messageTime <= 0 && !hint) || f.act === "clash";
-      // Speak from the sky while the whale swims below.
-      el("dialogue").classList.toggle("high", s.pieces.voyage === "sailing");
-      el("dialogue").querySelector("strong")!.textContent = title;
+      // Lessons wait for the story to finish, and the clash has a prompt of its own.
+      el("hint").hidden = (s.messageTime <= 0 && !hint) || f.act === "clash" || watching;
+      // Out of the way while the whale swims below.
+      el("hint").classList.toggle("high", s.pieces.voyage === "sailing");
+      el("hint").querySelector("strong")!.textContent = title;
       const names = this.controller ? padNames : touch.matches ? touchNames : {};
-      el("dialogue").querySelector("span")!.replaceChildren(
+      el("hint").querySelector("span")!.replaceChildren(
         ...line.split(/\b(Space|Shift|J|K|L)\b|(→)/).filter(Boolean).map((word) => {
           if (!names[word]) return word;
           const key = document.createElement("kbd");
@@ -671,7 +765,7 @@ export class GameApp {
         }),
       );
       const boss = el("boss"), { power } = s.boss;
-      el("hud").classList.toggle("scene", f.scene || s.won);
+      el("hud").classList.toggle("scene", watching || s.won);
       el("hud").classList.toggle("pushing", f.act === "clash");
       boss.hidden = !s.fighting || s.won || arriving;
       el("reveal").hidden = !introducing;
@@ -679,8 +773,6 @@ export class GameApp {
       boss.style.setProperty("--power", blows[power]);
       el("boss-power").setAttribute("d", power === "Dark" ? night : styles[power].path);
       el("boss-power").setAttribute("fill", power === "Frost" ? "none" : "currentColor");
-      // His dearest wish, for as long as it lasts.
-      el("boss-name").textContent = f.mane > 0.25 ? "The Haired" : "The Unhaired";
       el("boss-hp").textContent = f.act ? "" : power;
       boss.querySelector("b")!.style.width = (100 * s.boss.hp) / bossHP + "%";
       // Three locks of night, burned away one round at a time.
@@ -689,15 +781,19 @@ export class GameApp {
       const strike = this.controller ? "X" : touch.matches ? "Strike" : "J";
       el("clash").hidden = f.act !== "clash";
       el("clash").querySelector("kbd")!.textContent = strike;
-      el("skip").hidden = !f.scene && !(arriving && !s.boss.brisk);
-      el("skip").querySelector("kbd")!.textContent = this.controller ? "A" : touch.matches ? "here" : "Space";
+      el("skip").hidden = !watching && !(arriving && !s.boss.brisk);
+      const go = document.createElement("kbd");
+      go.textContent = this.controller ? "A" : "Space";
+      const verb = (word: string) => (touch.matches && !this.controller ? [word] : [word + " ", go.cloneNode(true)]);
+      el("skip").firstElementChild!.replaceChildren(...(watching && s.story.reel ? [...verb("Tap"), " to go on · hold to skip"] : [...verb("Hold"), " to skip"]));
     }
     const hud = el("hud").style;
     hud.setProperty("--bars", String(this.cinema.bars));
-    hud.setProperty("--skip", (f.skipping || s.boss.skipping) * 100 + "%");
+    hud.setProperty("--skip", (s.story.skipping || f.skipping || s.boss.skipping) * 100 + "%");
     hud.setProperty("--push", String(f.push));
     hud.setProperty("--effort", String(f.effort));
-    const white = whiteout(s);
+    // Nothing fades while the picture holds still.
+    const white = this.mode === "victory" && still.matches ? 0 : whiteout(s);
     if (white !== this.white) {
       el("white").hidden = !white;
       el("white").style.setProperty("--white", String((this.white = white)));
@@ -719,6 +815,7 @@ export class GameApp {
       get error() {
         return self.error;
       },
+      getCamera: () => self.cam.position.toArray(),
       setTime: (t: number) => {
         this.manual = t;
         this.draw(0, true);

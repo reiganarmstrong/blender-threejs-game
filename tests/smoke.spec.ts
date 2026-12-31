@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("renders Blender GLB scene in Three.js with zero errors", async ({ page }) => {
   const errors: string[] = [];
@@ -41,7 +41,17 @@ test("renders Blender GLB scene in Three.js with zero errors", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+// Holding jump sends a scene away.
+async function skipScene(page: Page) {
+  await expect(page.locator("#skip")).toBeVisible();
+  await page.keyboard.down("Space");
+  // Software rendering can be slow, and the hold is counted in the game's own time.
+  await expect(page.locator("#skip")).toBeHidden({ timeout: 25000 });
+  await page.keyboard.up("Space");
+}
+
 test("starts, jumps, pauses, resumes, and restores a shrine", async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto("/");
   await page.getByRole("button", { name: "Controls" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -49,6 +59,7 @@ test("starts, jumps, pauses, resumes, and restores a shrine", async ({ page }) =
   await page.getByRole("button", { name: "Begin journey" }).click();
   await expect(page.locator("#hud")).toBeVisible();
   const state = () => page.evaluate(() => window.__GAME_DEBUG__!.getState());
+  await skipScene(page);
   await page.keyboard.down("ArrowRight");
   await page.keyboard.down("Space");
   await expect.poll(async () => (await state()).y).toBeGreaterThan(0.1);
@@ -131,6 +142,7 @@ test("developer jumps preserve the live journey, saved shrine and full moveset",
   expect(await state()).toEqual(original);
   await picker.getByRole("button", { name: /Trailhead/ }).click();
   expect(await state()).toMatchObject({ testing: true, checkpoint: 0, abilityLevel: 4 });
+  await skipScene(page);
   await page.keyboard.press("k");
   await expect(page.getByRole("button", { name: "Spirit Cleave" })).toHaveText(/[1-5]/);
   await page.keyboard.press("7");
@@ -157,4 +169,86 @@ test("developer jumps preserve the live journey, saved shrine and full moveset",
   expect(await state()).toEqual(paused);
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe("1");
+});
+
+test("the opening is told once, and a developer jump or a new journey is remembered correctly", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 480, height: 270 });
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("console", (msg) => msg.type() === "error" && errors.push(msg.text()));
+  const told = () => page.evaluate(() => JSON.parse(localStorage.getItem("friendship-stick-story-v1") ?? "[]") as string[]);
+  const load = (key: string, value: string) => page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, value]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Begin journey" }).click();
+  // Somebody speaks, by name, and a tap moves along.
+  await expect(page.locator("#subtitle")).toContainText("Girl", { timeout: 20000 });
+  await expect(page.locator("#subtitle")).toContainText("What’ve you got?");
+  await page.keyboard.press("e");
+  await expect(page.locator("#subtitle")).toContainText("Spirit", { timeout: 15000 });
+  await expect(page.locator("#subtitle")).toContainText("Could you get him to stop for a second?");
+  // Pausing holds the line where it is.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.locator("#skip")).toBeVisible();
+  await skipScene(page);
+  await expect.poll(told).toEqual(["fetch"]);
+  await page.reload();
+  await page.getByRole("button", { name: /Continue|Begin journey/ }).click();
+  await expect(page.locator("#hud")).toBeVisible();
+  // A jump to the start tells it again, to the tester only.
+  await load("friendship-stick-story-v1", '["fetch","cinder"]');
+  await load("friendship-stick-shrine-v1", "3");
+  await page.reload();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("#skip")).toBeHidden();
+  const known = await told();
+  expect(known).toEqual(expect.arrayContaining(["fetch", "cinder"]));
+  await page.keyboard.press("1");
+  await skipScene(page);
+  expect(await told()).toEqual(known);
+  // A damaged record is no worse than an empty one.
+  await load("friendship-stick-story-v1", '{"fetch":');
+  await page.reload();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("#hud")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "New journey" }).click();
+  await expect(page.locator("#skip")).toBeVisible();
+  expect(await told()).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("a finished journey changes the title for good", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("friendship-stick-finished-v1", "1"));
+  await page.reload();
+  await page.waitForFunction(() => window.__GAME_DEBUG__?.ready === true);
+  await page.getByRole("button", { name: "Begin journey" }).click();
+  await expect(page.locator("#skip")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("friendship-stick-finished-v1"))).toBe("1");
+});
+
+test("a glimpse of him behind the shrine gives the camera back where it was", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.addInitScript(() => localStorage.setItem("friendship-stick-shrine-v1", "2"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.keyboard.down("ArrowRight");
+  await expect(page.locator("#skip")).toBeVisible({ timeout: 30000 });
+  await page.keyboard.up("ArrowRight");
+  // How far back it ever stands, from the scene until play has settled again.
+  const furthest = await page.evaluate(() => new Promise<number>((done) => {
+    let far = 0, after = 0;
+    const watch = () => {
+      far = Math.max(far, window.__GAME_DEBUG__!.getCamera()[2]);
+      after = document.getElementById("skip")!.hidden ? after + 1 : 0;
+      if (after > 40) done(far);
+      else requestAnimationFrame(watch);
+    };
+    watch();
+  }));
+  expect(furthest).toBeLessThan(26);
 });

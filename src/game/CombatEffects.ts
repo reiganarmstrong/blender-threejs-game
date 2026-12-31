@@ -349,7 +349,7 @@ export class CombatEffects {
       const p = point(f.x, f.y);
       if (f.burnTicks) this.glow(p.x, p.y + 12, 64, styles.Ember.color);
       if (f.shockAt) this.aura("Volt", p.x, p.y, 38, t);
-      if (f.frozenUntil > s.time) this.aura("Frost", p.x, p.y, 40, t);
+      if (!("kind" in f) || s.story.watching) continue;
       if (!("kind" in f)) continue;
       c.save();
       c.translate(p.x, p.y - heightFor[f.kind]);

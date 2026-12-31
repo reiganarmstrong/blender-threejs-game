@@ -1,6 +1,8 @@
 # The Friendship Stick
 
-A 2.5D action platformer about a traveler, a mastiff in a striped sweater, and the opinionated spirit of a tree branch. Follow the lights across four regions, solve the riddles of sleeping flowers and face the Unhaired.
+A 2.5D action platformer about a girl, her dog and a spirit whose body has walked out on him. It started as a game of fetch.
+
+Spirit shaved their head for a laugh. His body did not laugh. Bald Boy threw him out, built a long and difficult walk home, and filled it with monsters. Girl and Dog agree to help. They give Spirit a stick to stay in and call it their Friendship Stick. Follow the lights across four regions, solve the riddles of sleeping flowers and see whether the two of them can get back together.
 
 ## Play
 
@@ -14,8 +16,11 @@ Run `pnpm install`, then `pnpm dev`. Open the local address printed by Vite. The
 | Shadow Pounce | Shift | B |
 | Spirit Cleave | K or X | RB |
 | Howl of the Branch | L or C | LB |
+| Next line / Dismiss a bubble | E or Enter | Y |
 | Pause | Esc | Start |
 | Mute / fullscreen | M / F | |
+
+The story plays in short scenes that move on by themselves. Tap jump to finish a line sooner, or hold it to skip the scene. You can also tap the picture on a touch screen. Conversations on the trail appear as bubbles and never take the controls away. Nothing you have already seen is repeated after a fall or when you continue from a shrine. A new journey tells it all again.
 
 Hold jump for height. Every move is ready from the start. Jump again near the top of the arc for Pup Boost. For long crossings, follow with an air dash. Tap attack three times for a stick finisher. The hound hunts independently on your ledge. For Spirit Cleave, the hound braces and charges your stick. Face your target to send a violet crescent through enemies. Howl of the Branch stuns nearby foes and clears shots. Clear all enemies on a sealed ledge to open it.
 
@@ -60,9 +65,9 @@ In the canopy and Wisteria Hollow, look up above the cracked orange branches. A 
 
 The route builds as it goes: swinging vines, a great wheel of leaves, breathing updrafts, a ride on the moonwhale and a run ahead of the Ember tide. A fall from the moonwhale returns you to her dock.
 
-Seven shrines heal the duo and store progress in this browser. Backtracking keeps your latest checkpoint and powers. Death sends both companions to the last shrine. **New journey** resets progress and boons. Finishing the game clears both.
+Seven shrines heal the duo and store progress in this browser. Backtracking keeps your latest checkpoint and powers. Death sends both companions to the last shrine. **New journey** resets progress, boons and the story so far. Finishing the game does the same, and changes the title screen for good.
 
-## The Unhaired
+## Bald Boy
 
 He guards the World Tree with a ring of shards. Break the ring and he reels, open to every blow. Each new ring brings another power:
 
@@ -73,7 +78,7 @@ He guards the World Tree with a ring of shards. Break the ring and he reels, ope
 | Volt | Marches lightning across the floor | Shock |
 | Dark | Sinks into a moving stain and bursts out in thorns | Shroud: your sight closes in. Dash to shake it off |
 
-The dark joins below half health, and attacks begin to come in pairs. When his strength runs out he drinks the light from the forest, and the pair answer with the dawn form. Dodge his hand and the thorns, strike his dark orb back three times, then tap or hold strike until the light wins. You can't lose this last part. Hold jump to skip a scene.
+The dark joins below half health, and attacks begin to come in pairs. When his strength runs out he drinks the light from the forest, and the pair answer with the dawn form. Dodge his hand and the thorns, strike his dark orb back three times, then tap or hold strike until the light wins. You can't lose this last part.
 
 ## Test checkpoints
 
@@ -81,12 +86,13 @@ In the local browser game, click **Test** or press **T** to pause and choose a s
 
 Each jump starts with the full moveset, full health, fresh enemies and ready cooldowns.
 
-Choose **Return to journey** in the picker or pause menu to resume your normal run. Testing leaves the saved shrine and boons untouched, even if you finish the game. Reloading ends the test. The developer controls are enabled by default on the Vite development server. Append `?dev=1` to enable them in a production build.
+Choose **Return to journey** in the picker or pause menu to resume your normal run. Testing leaves the saved shrine, boons, story and title untouched, even if you finish the game. Reloading ends the test. The developer controls are enabled by default on the Vite development server. Append `?dev=1` to enable them in a production build.
 
 ## Development
 
 - `src/game/level.ts` defines the course, encounters, shrines and shared height profiles for rendering and collision.
 - `src/game/Simulation.ts` advances gameplay at 120 fixed steps per second.
+- `src/game/Script.ts` holds every line and when it is said. `Story.ts` decides when each scene plays, moves the pair through it and remembers what has been told. `StoryPoses.ts` and `StoryView.ts` do the acting, `Cinema.ts` places the camera and `Speech.ts` draws the subtitles, bubbles and icons.
 - `src/game/Cast.ts` animates Blender joints and effects. `Terrain.ts` builds textured banks, branches and climbing trees. `World.ts` streams the terrain, animates breakable branches and blends the distant scenery.
 - `src/game/GameApp.ts` connects input, camera, audio, UI, saves and the debug handle.
 - `src/game/Boss.ts` and `Finale.ts` run the last fight. `BossView.ts` and the other `Boss*.ts` files draw him, `Radiance.ts` and `Dawn*.ts` draw the dawn form, `Eclipse.ts` darkens the arena and `Cinema.ts` directs the camera.
